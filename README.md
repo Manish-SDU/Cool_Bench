@@ -1,4 +1,4 @@
-# COOL-BENCH — guided test workflow
+# COOL-BENCH: guided test workflow
 
 Operator app for the COOL-BENCH Alsmart refrigeration bench (SDU × Danfoss, Group 23).
 It guides the operator through **T01 Normal superheat**, **T02 High superheat** and
@@ -41,11 +41,18 @@ Mock values are synthetic, so a mock PASS only proves the workflow, not the cont
 
 Live mode stays locked until three things exist:
 
-1. **Controller connection** — Marks, see [adapter/README_MARKS.md](adapter/README_MARKS.md).
-2. **Approved limits** — copy [config/acceptance.example.json](config/acceptance.example.json)
+1. **Controller connection:** Marks, see [adapter/README_MARKS.md](adapter/README_MARKS.md).
+2. **Approved limits:** copy [config/acceptance.example.json](config/acceptance.example.json)
    to `config\acceptance.local.json`, enter the approved refrigerant table and
    tolerances, and fill in `approval` (name and date).
-3. **Hardware approved for power-up** (open points A1–A4 in the baseline).
+3. **Hardware approved for power-up** (open points A1-A4 in the baseline).
+
+Ask teammates to fill in [the data request form](docs_Cool-Bench/COOL_BENCH_Data_Request_Manish.docx).
+
+**Alsmart Design:** Gustavo and JP use it for the controller calculations and
+states, with Sandra coordinating integration. Marks uses the exposed variables
+and Service Tool to check his adapter. You do not need Design to run this app.
+Mock mode runs without it. Live mode reads the controller through Marks's adapter.
 
 ## Check
 

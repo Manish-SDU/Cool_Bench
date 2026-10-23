@@ -1,4 +1,4 @@
-# Hi Marks 👋 — your part: controller → PC
+# Hi Marks 👋 Your part: controller to PC
 
 Hey Marks, Manish here. The workflow UI (T01/T02/T03, verdicts, evidence) is done
 and runs on mock data. The only missing piece for **live** tests is getting real
@@ -8,7 +8,7 @@ open point **A11**).
 ## What you need to do
 
 1. **Pick one read path** that actually works with our controller: Modbus or MQTT
-   (whichever the Alsmart Service Tool examples prove). Read-only — never write.
+   (whichever the Alsmart Service Tool examples prove). Read only, never write.
 2. **Find where each variable lives** (register/topic, scaling, units) and fill in
    `read_controller()` in [marks_adapter.py](marks_adapter.py). That's the only
    function you have to write; mapping, timestamps and sending are done.
@@ -23,12 +23,12 @@ open point **A11**).
 | `T_SUCTION`, `T_SAT` | °C | |
 | `P_EVAP` | bar(a) | absolute! convert if the controller gives gauge |
 | `SH` | K | superheat |
-| `VALVE_CMD` | 0–100 % | the valve *command* |
+| `VALVE_CMD` | 0 to 100 % | the valve *command* |
 | `STATE` | code 0/1/2/3 | mapped to INIT/NORMAL/DEFROST/FAULT for you |
 | `DEFROST_REQUEST`, `FAULT_REQUEST`, `SENSOR_VALID`, `ALARM_ACTIVE` | true/false | |
 | `APP_VERSION` | text | controller application version |
 
-If a value can't be read, return `None` for it — never make one up.
+If a value can't be read, return `None` for it. Never make one up.
 
 ## How to test it
 
@@ -44,7 +44,7 @@ python adapter/marks_adapter.py --fake   # checks the connection without a contr
 python adapter/marks_adapter.py          # real controller, once read_controller() is done
 ```
 
-Open http://127.0.0.1:8765/api/telemetry — you should see your latest values
+Open http://127.0.0.1:8765/api/telemetry and you should see your latest values
 updating. If the read fails, the adapter sends `DISCONNECTED` and the workflow
 gives ERROR (never PASS). That's intended.
 

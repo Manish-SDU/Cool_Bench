@@ -7,10 +7,10 @@ import { Simulator } from './simulator';
 import { Workflow } from './workflow';
 import { samplesCsv } from './evidence';
 
-const scenarios: { id: Scenario; name: string; description: string; color: string; symbol: string }[] = [
-  { id: 'T01', name: 'Normal superheat', description: 'Establish a steady baseline. Check superheat against an independent reference.', color: 'blue', symbol: '01' },
-  { id: 'T02', name: 'High superheat', description: 'Raise suction temperature. Observe the valve command opening at fixed pressure.', color: 'green', symbol: '02' },
-  { id: 'T03', name: 'One defrost cycle', description: 'Request defrost. Follow the timed sequence all the way back to normal.', color: 'lilac', symbol: '03' },
+const scenarios: { id: Scenario; name: string; description: string }[] = [
+  { id: 'T01', name: 'Normal superheat', description: 'Establish a steady baseline. Check superheat against an independent reference.' },
+  { id: 'T02', name: 'High superheat', description: 'Raise suction temperature. Observe the valve command opening at fixed pressure.' },
+  { id: 'T03', name: 'One defrost cycle', description: 'Request defrost. Follow the timed sequence all the way back to normal.' },
 ];
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('Application root is missing.');
@@ -24,8 +24,8 @@ type Pose = keyof typeof DANFFY;
 
 const topics: { id: string; question: string; answer: string }[] = [
   { id: 'superheat', question: 'What is superheat?', answer: 'Superheat (SH) is how many kelvin the suction gas is above its boiling point: SH = T_SUCTION − T_SAT. T_SAT comes from the evaporating pressure via a refrigerant table. Too low SH risks liquid reaching the compressor; too high wastes evaporator capacity. The controller opens or closes the valve to keep SH in range.' },
-  { id: 'verdicts', question: 'PASS, FAIL, ERROR or ABORTED?', answer: 'PASS: every check met with valid data. FAIL: data was valid but the controller reacted wrongly. ERROR: I could not judge — data was missing, stale, or the setup was not held. ABORTED: the run was cancelled. All four are saved, so nothing disappears.' },
-  { id: 'valve', question: 'What is VALVE_CMD?', answer: 'VALVE_CMD is the valve opening the controller asks for, 0–100 %. On the bench a stepper pointer shows it. It is a command, not a measured position — no position sensor is fitted.' },
+  { id: 'verdicts', question: 'PASS, FAIL, ERROR or ABORTED?', answer: 'PASS: every check met with valid data. FAIL: data was valid but the controller reacted wrongly. ERROR: I could not judge because data was missing, stale, or the setup was not held. ABORTED: the run was cancelled. All four are saved, so nothing disappears.' },
+  { id: 'valve', question: 'What is VALVE_CMD?', answer: 'VALVE_CMD is the valve opening the controller asks for, 0-100 %. On the bench a stepper pointer shows it. It is a command, not a measured position. No position sensor is fitted.' },
   { id: 'mock', question: 'Why doesn’t a mock PASS count?', answer: 'In Mock mode both the inputs and the controller are simulated by this page, so a PASS only proves the workflow works. Official evidence needs the real Alsmart controller, Marks’s live adapter and approved limits.' },
   { id: 'live', question: 'What is needed for Live mode?', answer: '1) Marks’s adapter sending real controller values. 2) config/acceptance.local.json with the approved refrigerant table and limits (Gustavo, JP, Mechatronics). 3) Hardware approved for power-up. Until then Live stays locked on purpose.' },
 ];
@@ -119,7 +119,7 @@ app.innerHTML = `
       </div>
     </section>
     <section class="section" id="evidence" aria-labelledby="evidence-title">
-      <div class="section-heading"><div><span class="eyebrow">STEP 3</span><h2 id="evidence-title">Run notebook</h2><p>Every run is saved — passed, failed, errored or cancelled.</p></div><button id="refresh-history" class="secondary-button" type="button">Refresh notebook</button></div>
+      <div class="section-heading"><div><span class="eyebrow">STEP 3</span><h2 id="evidence-title">Run notebook</h2><p>Every run is saved: passed, failed, errored or cancelled.</p></div><button id="refresh-history" class="secondary-button" type="button">Refresh notebook</button></div>
       <div id="history" class="history panel"><p>No saved runs yet. Start with a small, steady baseline.</p></div>
     </section>
   </main>
@@ -246,7 +246,7 @@ function guidance(): [Pose, string, string] {
   const c = config;
   if (saveFailed) return ['wrench', 'Your evidence is not saved yet.', 'Keep this page open, download the JSON as a backup, make sure the local service is running, then press Retry evidence save.'];
   if (!healthy) return ['wrench', 'I can’t reach the local service.', 'Start it with "npm start" (or "python -m server") in the project folder, then press Reconnect service.'];
-  if (mode === 'LIVE' && !liveConfig) return ['wave', 'Live mode is locked — on purpose.', 'It needs Marks’s adapter sending real controller values and an approved config/acceptance.local.json. Switch the data source back to Mock to practise.'];
+  if (mode === 'LIVE' && !liveConfig) return ['wave', 'Live mode is locked on purpose.', 'It needs Marks’s adapter sending real controller values and an approved config/acceptance.local.json. Switch the data source back to Mock to practise.'];
   if (!workflow) {
     const intro: Record<Scenario, string> = {
       T01: `T01 checks the controller at a steady point. Keep ${c.target_temperature_c} °C and ${c.target_pressure_bar} bar(a) for ${c.baseline_hold_ms / 1000} s and I’ll compare its superheat with an independent reference.`,
@@ -256,16 +256,16 @@ function guidance(): [Pose, string, string] {
     return ['wave', `Ready for ${selected}? Enter your name and press Start.`, intro[selected]];
   }
   const run = workflow.run;
-  if (run.status === 'PASS') return ['result', 'PASS — every check was met!', run.mode === 'MOCK'
+  if (run.status === 'PASS') return ['result', 'PASS: every check was met!', run.mode === 'MOCK'
     ? 'This mock PASS proves the workflow works, not the controller. Download the JSON if you want to keep it.'
     : 'Saved as live evidence. Formal acceptance still needs three consecutive passes and team review.'];
-  if (run.status === 'FAIL') return ['wrench', 'FAIL — the controller reacted wrongly.', 'The data was valid, so this is a real finding. Open the checks below to see which one failed and why.'];
-  if (run.status === 'ERROR') return ['wave', 'ERROR — I couldn’t judge this run.', `${run.reason} Fix the inputs or connection and start again. ERROR is never counted as a pass.`];
+  if (run.status === 'FAIL') return ['wrench', 'FAIL: the controller reacted wrongly.', 'The data was valid, so this is a real finding. Open the checks below to see which one failed and why.'];
+  if (run.status === 'ERROR') return ['wave', 'ERROR: I couldn’t judge this run.', `${run.reason} Fix the inputs or connection and start again. ERROR is never counted as a pass.`];
   if (run.status === 'ABORTED') return ['wave', 'Run cancelled.', 'It is still saved in the run notebook as ABORTED, so nothing disappears.'];
   const tips: Record<string, string> = {
     BASELINE: `Hold the inputs steady at ${c.target_temperature_c} °C and ${c.target_pressure_bar} bar(a). I need ${c.baseline_hold_ms / 1000} s of stable NORMAL readings before I judge anything.`,
     STIMULUS: selected === 'T02'
-      ? `Now raise suction temperature by at least ${c.high_temperature_step_c} °C. Don’t touch the pressure — moving it makes the run ERROR.`
+      ? `Now raise suction temperature by at least ${c.high_temperature_step_c} °C. Don’t touch the pressure. Moving it makes the run ERROR.`
       : 'Switch Defrost request on now, and keep it on through recovery so I can check it doesn’t retrigger.',
     RESPONSE: selected === 'T02'
       ? `Watching: SH must rise ≥ ${c.high_sh_increase_k} K and VALVE_CMD open ≥ ${c.high_valve_increase_pct} points within ${c.response_timeout_ms / 1000} s.`
@@ -273,7 +273,7 @@ function guidance(): [Pose, string, string] {
     DEFROST: `Defrost is running. The valve should sit at ${c.defrost_valve_pct} % for about ${c.defrost_duration_ms / 1000} s. Keep the request held.`,
     RECOVERY: `Back to NORMAL. Keep holding for ${c.recovery_hold_ms / 1000} s while I confirm normal control comes back without a second defrost.`,
   };
-  return ['wrench', `Running ${selected} — ${workflow.stage.toLowerCase()}.`, tips[workflow.stage] ?? run.reason];
+  return ['wrench', `Running ${selected}: ${workflow.stage.toLowerCase()}.`, tips[workflow.stage] ?? run.reason];
 }
 
 function renderGuide(): void {

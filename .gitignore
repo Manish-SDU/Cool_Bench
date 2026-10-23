@@ -6,4 +6,5 @@ __pycache__/
 .venv/
 .env
 coverage/
+.pytest_cache/
 config/acceptance.local.json

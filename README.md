@@ -21,9 +21,24 @@ Open **http://127.0.0.1:8765**. Stop with `Ctrl+C`.
 
 ## Use
 
-1. Type your name. Leave **Data source = Mock demonstrator**.
+1. Type your name. Leave **Data source = Mock practice**.
 2. Pick a test card, then press **Start**.
 3. Follow the instruction box (Danffy explains it too):
+
+A soft coral marker shows what to adjust; the note beside it gives the target.
+Use **Find slider** or **Find switch** to jump to the control. Sliders also support
+arrow keys. Click a value to type an exact number. Enter or clicking away applies
+it to the slider; Escape restores the applied value. Invalid entries show the
+allowed range or precision and do not change the applied input.
+Green **Observing** means hold the inputs steady.
+Danffy holds the instrument for the step. Errors give a recovery action, with
+technical details kept below. **Help** explains unfamiliar terms.
+The selected test card expands gently on larger screens. The small status character
+points its gaze toward the action button on hover, listens during observation,
+and smiles on a pass. Text always explains the state too.
+Danffy's original arm and glove stay intact; his board shows the instrument for
+the step. His gauge needle responds on hover and checklist ticks appear on a pass.
+Motion respects your system's reduced-motion setting.
 
 | Test | What you do | Expected |
 | --- | --- | --- |
@@ -34,6 +49,10 @@ Open **http://127.0.0.1:8765**. Stop with `Ctrl+C`.
 - **Cancel run** → ABORTED. **Communication failure demo** → ERROR.
 - Every run is listed in the **Run notebook**; download it as JSON or CSV.
   Files are stored in `data\runs\`.
+- Search the notebook or filter by source. **Export** backs up the visible runs as JSON.
+- **Delete** removes one completed mock run. **Clear mock runs** removes all completed
+  mock runs, even those outside the current filter. Both ask for confirmation and
+  offer a backup download. **Live and running evidence cannot be deleted.**
 
 Mock values are synthetic, so a mock PASS only proves the workflow, not the controller.
 
@@ -69,3 +88,22 @@ npm test; npm run test:python; npm run build
 | `src/contract.ts` | Shared variable names and config |
 | `server/app.py` | Local service: saves runs, receives telemetry |
 | `adapter/` | Marks's controller adapter |
+
+`src/` is the editable TypeScript source. `dist/` is the generated page served by
+Python. Both are needed when running the app, but only the source belongs in Git.
+`npm start` rebuilds `dist/` automatically. `public/` contains the local images
+copied into each build. The imported design folder is no longer needed.
+
+Danfoss wordmark: [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Danfoss-Logo.svg).
+Danfoss branding and Danffy belong to their respective owners.
+
+Interaction references: [Adam Argyle's CodePen hover study](https://codepen.io/argyleink/pen/poEjvpd),
+[IBM Carbon notifications](https://carbondesignsystem.com/patterns/notification-pattern/) and
+[W3C slider guidance](https://www.w3.org/WAI/ARIA/apg/patterns/slider/).
+Additional CodePen studies: [Temani Afif's custom slider](https://codepen.io/t_afif/pen/01a150b9-e78d-71ee-9dea-3adfe3e18538)
+and [A Home for Your Next Detour](https://codepen.io/grauconejo13/pen/01a15aba-3c86-7165-9767-0b10cafb2592),
+discovered on the trending page. Used for interaction ideas, not as imported code.
+The expanding panels and reactive status character also draw inspiration from
+[ARCO Accordion](https://codepen.io/emanuelbento/pen/ByWYrNm) and
+[EWW reaction study](https://codepen.io/grauconejo13/pen/01a12cb7-d9d1-7798-b521-2cec8d2c85c4).
+The interface code and instrument illustrations are original; no demo dependencies are included.

@@ -162,6 +162,25 @@ class Store:
                 self._write(self.path(identifier), value)
             return value
 
+    def delete_mock(self, identifiers: Any) -> list[str]:
+        if not isinstance(identifiers, list) or not identifiers:
+            raise ValueError("Select at least one completed mock run.")
+        if any(not isinstance(identifier, str) for identifier in identifiers):
+            raise ValueError("Run IDs must be strings.")
+        paths = [self.path(identifier) for identifier in identifiers]
+        if len(set(identifiers)) != len(identifiers):
+            raise ValueError("Select each run only once.")
+        with self.lock:
+            # Validate the whole selection before touching any evidence.
+            for identifier in identifiers:
+                value = self.get(identifier)
+                if value["mode"] != "MOCK" or value["status"] not in STATUSES - {"RUNNING"}:
+                    raise ValueError("Only completed mock runs can be deleted. Live and active evidence is protected.")
+            for path in paths:
+                path.unlink()
+        LOG.info("Deleted %s completed mock run(s)", len(identifiers))
+        return identifiers
+
 
 class BenchServer(ThreadingHTTPServer):
     daemon_threads = True
@@ -276,6 +295,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.respond(200, {"received": True})
             elif route == "/api/runs":
                 self.respond(200, self.server.store.save(value))
+            elif route == "/api/runs/delete-mock":
+                if not isinstance(value, dict) or value.get("confirmed") is not True:
+                    raise ValueError("Confirm deletion before removing mock runs.")
+                self.respond(200, {"deleted": self.server.store.delete_mock(value.get("run_ids"))})
             elif route.startswith("/api/runs/") and route.endswith("/abort"):
                 identifier = route.removeprefix("/api/runs/").removesuffix("/abort")
                 self.respond(200, self.server.store.abort(identifier, "Operator abandoned an interrupted browser session."))
@@ -290,7 +313,8 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(400, {"error": str(exc)})
         except OSError as exc:
             LOG.exception("Could not persist evidence")
-            self.respond(500, {"error": f"Evidence was NOT saved: {exc}"})
+            message = "Mock cleanup was NOT completed. Refresh the notebook before retrying" if route == "/api/runs/delete-mock" else "Evidence was NOT saved"
+            self.respond(500, {"error": f"{message}: {exc}"})
 
 
 def main() -> None:

@@ -105,6 +105,46 @@ class StoreTests(unittest.TestCase):
         with self.assertRaises(json.JSONDecodeError):
             Store(self.directory)
 
+    def test_only_completed_mock_runs_can_be_deleted(self):
+        mock = run()
+        mock.update(status="PASS", ended_at="2026-10-23T10:00:03+00:00")
+        live = {**mock, "run_id": str(uuid.uuid4()), "mode": "LIVE"}
+        active = run()
+        for value in (mock, live, active):
+            self.store.save(value)
+        for protected in (live, active):
+            with self.subTest(mode=protected["mode"], status=protected["status"]):
+                with self.assertRaisesRegex(ValueError, "completed mock"):
+                    self.store.delete_mock([mock["run_id"], protected["run_id"]])
+                self.assertEqual(self.store.get(mock["run_id"]), mock)
+                self.assertEqual(self.store.get(protected["run_id"]), protected)
+        self.assertEqual(self.store.delete_mock([mock["run_id"]]), [mock["run_id"]])
+        with self.assertRaises(FileNotFoundError):
+            self.store.get(mock["run_id"])
+        self.assertEqual(len(self.store.summaries()), 2)
+
+    def test_delete_validates_the_entire_selection_before_removing_files(self):
+        value = run()
+        value.update(status="ABORTED", ended_at="2026-10-23T10:00:03+00:00")
+        self.store.save(value)
+        for identifiers in (None, [], "all", [value["run_id"], value["run_id"]],
+                            [value["run_id"], "..\\secret"], [value["run_id"], 1]):
+            with self.subTest(identifiers=identifiers), self.assertRaises(ValueError):
+                self.store.delete_mock(identifiers)
+            self.assertEqual(self.store.get(value["run_id"]), value)
+        with self.assertRaises(FileNotFoundError):
+            self.store.delete_mock([value["run_id"], str(uuid.uuid4())])
+        self.assertEqual(self.store.get(value["run_id"]), value)
+
+    def test_delete_failure_is_not_reported_as_success(self):
+        value = run()
+        value.update(status="ERROR", ended_at="2026-10-23T10:00:03+00:00")
+        self.store.save(value)
+        with patch.object(Path, "unlink", side_effect=OSError("Read-only disk")):
+            with self.assertRaisesRegex(OSError, "Read-only disk"):
+                self.store.delete_mock([value["run_id"]])
+        self.assertEqual(self.store.get(value["run_id"]), value)
+
 
 class TelemetryTests(unittest.TestCase):
     def test_valid_nulls_and_unknown_values(self):
@@ -178,6 +218,35 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.request("/api/telemetry", sample(), {"Origin": "https://example.invalid"})[0], 403)
         self.assertEqual(self.request("/api/health", headers={"Host": "external.invalid"})[0], 403)
         self.assertEqual(self.request("/api/telemetry")[0], 503)
+
+    def test_delete_mock_api_protects_live_and_active_runs(self):
+        mock = run()
+        mock.update(status="PASS", ended_at="2026-10-23T10:00:03+00:00")
+        live = {**mock, "run_id": str(uuid.uuid4()), "mode": "LIVE"}
+        active = run()
+        for value in (mock, live, active):
+            self.server.store.save(value)
+        route = "/api/runs/delete-mock"
+        for protected in (live, active):
+            status, body, _ = self.request(route, {"run_ids": [protected["run_id"]], "confirmed": True})
+            self.assertEqual(status, 400)
+            self.assertIn("completed mock", json.loads(body)["error"])
+        self.assertEqual(self.request(route, {"run_ids": [mock["run_id"]]},
+                                      {"Origin": "https://example.invalid"})[0], 403)
+        self.assertEqual(self.request(route, {"run_ids": [mock["run_id"]], "confirmed": False})[0], 400)
+        status, body, _ = self.request(route, {"run_ids": [mock["run_id"]], "confirmed": True})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"deleted": [mock["run_id"]]})
+        self.assertEqual(self.request("/api/runs/" + mock["run_id"])[0], 404)
+        self.assertEqual(len(json.loads(self.request("/api/runs")[1])), 2)
+        self.assertEqual(self.request(route, {"run_ids": [mock["run_id"]], "confirmed": True})[0], 404)
+
+    def test_delete_api_surfaces_disk_errors(self):
+        with patch.object(self.server.store, "delete_mock", side_effect=OSError("Read-only disk")):
+            status, body, _ = self.request("/api/runs/delete-mock",
+                                           {"run_ids": [str(uuid.uuid4())], "confirmed": True})
+        self.assertEqual(status, 500)
+        self.assertIn("NOT completed", json.loads(body)["error"])
 
     def test_no_source_documents_or_parent_files_are_served(self):
         self.assertEqual(self.request("/")[0], 200)

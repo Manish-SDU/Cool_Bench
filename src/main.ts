@@ -6,137 +6,122 @@ import {
 import { Simulator } from './simulator';
 import { Workflow } from './workflow';
 import { samplesCsv } from './evidence';
+import { mascot, type Scene } from './mascot';
+import { parseControlValue, recoveryGuide, sliderFill } from './guidance';
 
 const scenarios: { id: Scenario; name: string; description: string }[] = [
-  { id: 'T01', name: 'Normal superheat', description: 'Establish a steady baseline. Check superheat against an independent reference.' },
-  { id: 'T02', name: 'High superheat', description: 'Raise suction temperature. Observe the valve command opening at fixed pressure.' },
-  { id: 'T03', name: 'One defrost cycle', description: 'Request defrost. Follow the timed sequence all the way back to normal.' },
+  { id: 'T01', name: 'Normal superheat', description: 'Check a steady baseline.' },
+  { id: 'T02', name: 'High superheat', description: 'Check the valve response.' },
+  { id: 'T03', name: 'Defrost cycle', description: 'Check defrost and recovery.' },
 ];
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('Application root is missing.');
-const DANFFY = {
-  sign: '/danffy/danffy-sign.png',
-  wave: '/danffy/danffy-wave.png',
-  wrench: '/danffy/danffy-wrench.png',
-  result: '/danffy/danffy-result.png',
-} as const;
-type Pose = keyof typeof DANFFY;
+const benchIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M12 2v6M7 4.8l10 5.5"/></svg>`;
 
 const topics: { id: string; question: string; answer: string }[] = [
-  { id: 'superheat', question: 'What is superheat?', answer: 'Superheat (SH) is how many kelvin the suction gas is above its boiling point: SH = T_SUCTION − T_SAT. T_SAT comes from the evaporating pressure via a refrigerant table. Too low SH risks liquid reaching the compressor; too high wastes evaporator capacity. The controller opens or closes the valve to keep SH in range.' },
-  { id: 'verdicts', question: 'PASS, FAIL, ERROR or ABORTED?', answer: 'PASS: every check met with valid data. FAIL: data was valid but the controller reacted wrongly. ERROR: I could not judge because data was missing, stale, or the setup was not held. ABORTED: the run was cancelled. All four are saved, so nothing disappears.' },
-  { id: 'valve', question: 'What is VALVE_CMD?', answer: 'VALVE_CMD is the valve opening the controller asks for, 0-100 %. On the bench a stepper pointer shows it. It is a command, not a measured position. No position sensor is fitted.' },
-  { id: 'mock', question: 'Why doesn’t a mock PASS count?', answer: 'In Mock mode both the inputs and the controller are simulated by this page, so a PASS only proves the workflow works. Official evidence needs the real Alsmart controller, Marks’s live adapter and approved limits.' },
-  { id: 'live', question: 'What is needed for Live mode?', answer: '1) Marks’s adapter sending real controller values. 2) config/acceptance.local.json with the approved refrigerant table and limits (Gustavo, JP, Mechatronics). 3) Hardware approved for power-up. Until then Live stays locked on purpose.' },
+  { id: 'superheat', question: 'Superheat', answer: 'SH = suction temperature minus saturation temperature. Saturation temperature comes from pressure and the refrigerant reference. The valve regulates this difference.' },
+  { id: 'verdicts', question: 'Results', answer: 'PASS: all checks met. FAIL: valid data, wrong response. ERROR: the run could not be judged. ABORTED: cancelled. Mock results test this app, not the real controller.' },
+  { id: 'valve', question: 'Valve command', answer: 'The requested valve opening, from 0 to 100%. It is not a measured position; the bench has no position sensor.' },
+  { id: 'live', question: 'Going live', answer: 'Live mode needs Marks’s adapter, approved limits in config/acceptance.local.json, and hardware sign-off. This app reads telemetry only; physical inputs remain operator-controlled.' },
+  { id: 'notebook', question: 'Notebook cleanup', answer: 'Delete individual completed mock runs or use Clear mock runs. Download a backup first if needed. Live evidence and running tests cannot be deleted.' },
 ];
 
 app.innerHTML = `
   <header class="topbar">
-    <div class="wrap topbar-inner">
-      <a class="brand" href="#home" aria-label="COOL-BENCH home"><span class="brand-mark" aria-hidden="true">D</span><span>COOL-BENCH<span class="brand-sub">Alsmart guided validation</span></span></a>
-      <nav class="topnav" aria-label="Sections">
-        <a href="#scenarios">Tests</a><a href="#workbench">Workbench</a>
-        <a href="#evidence">Run notebook <span id="run-count">0</span></a>
-      </nav>
+    <div class="topbar-inner">
+      <a class="brand" href="#home" aria-label="COOL-BENCH home"><span class="brand-mark">${benchIcon}</span><span>COOL-BENCH<span class="brand-sub">Alsmart test bench</span></span></a>
+      <div class="header-right"><button id="open-help" type="button" class="help-button" aria-haspopup="dialog">Help</button><img class="danfoss-logo" src="/danfoss-logo.svg" alt="Danfoss" width="100" height="42"></div>
     </div>
   </header>
-  <main class="wrap" id="home">
+  <nav class="topnav" aria-label="Sections">
+    <a href="#scenarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Tests</span></a>
+    <a href="#workbench">${benchIcon}<span>Workbench</span></a>
+    <a href="#evidence"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 8h7M9 12h7M9 16h4M3 7h4M3 12h4M3 17h4"/></svg><span>Notebook</span><span id="run-count" class="nav-count">0</span></a>
+  </nav>
+  <main class="wrap dashboard-grid" id="home">
+    <div class="dashboard-main">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-text">
-        <span class="eyebrow">SDU × DANFOSS · GROUP 23</span>
-        <h1 id="hero-title">Hello, <span class="red">operator!</span></h1>
-        <p>Three guided tests for your Alsmart refrigeration controller. Set the inputs, follow the response and keep the evidence.</p>
-        <div class="hero-actions"><a class="primary-button" href="#scenarios">Choose your test <span aria-hidden="true">&#8595;</span></a><span class="hero-footnote">Operator workflow by Manish · Interface baseline v0.2</span></div>
+        <h1 id="hero-title">Ready when you are.</h1>
+        <p>One test at a time. Every result saved.</p>
       </div>
-      <div class="hero-mascot">
-        <div class="bubble bubble-left">Hi, I’m <strong>Danffy</strong>! I’ll guide you through T01, T02 and T03 and tell you what each result means.</div>
-        <img src="${DANFFY.sign}" alt="Danffy, the Danfoss mascot, holding a Danfoss sign" width="250" height="250">
-      </div>
+      <span id="mode-label" class="pill mock">Mock practice</span>
     </section>
 
     <div id="notice" class="notice" role="status">Connecting to the local evidence service...</div>
-    <div id="error" class="error-banner" role="alert" hidden></div>
-    <div class="utility-row"><button id="reconnect" class="text-button" type="button">Reconnect service</button><span>Read-only controller boundary · No hardware writes</span></div>
+    <div id="error" class="error-banner" role="alert" hidden><div class="error-icon" aria-hidden="true">!</div><div><strong id="error-title">Something needs attention.</strong><p id="error-action">Try the action again.</p><details><summary>Technical details</summary><p id="error-detail"></p></details></div></div>
+    <button id="reconnect" data-guide-target="connection" class="secondary-button" type="button" hidden>Reconnect service</button>
 
     <section id="scenarios" class="section" aria-labelledby="tests-title">
-      <div class="section-heading"><div><span class="eyebrow">STEP 1</span><h2 id="tests-title">Choose a test</h2></div><span class="pill">3 guided tests</span></div>
+      <div class="section-heading"><h2 id="tests-title">Choose a test</h2></div>
       <div class="scenario-grid">${scenarios.map(s => `
         <button type="button" class="scenario-card" data-scenario="${s.id}" aria-pressed="${s.id === 'T01'}">
           <span class="scenario-symbol">${s.id}</span>
           <strong>${s.name}</strong><span class="card-description">${s.description}</span>
-          <span class="card-bottom"><span data-select-label="${s.id}">${s.id === 'T01' ? 'Selected for your next run' : 'Choose this test'}</span><span aria-hidden="true">&#8594;</span></span>
+          <span class="card-selection" data-select-label="${s.id}" aria-hidden="true">${s.id === 'T01' ? '&#10003;' : ''}</span>
         </button>`).join('')}
       </div>
     </section>
 
     <section id="workbench" class="section" aria-labelledby="workbench-title">
-      <div class="section-heading"><div><span class="eyebrow">STEP 2</span><h2 id="workbench-title">Run it on the workbench</h2></div><span id="mode-label" class="pill mock">MOCK / NOT LIVE ACCEPTANCE</span></div>
-      <div class="guide panel" aria-labelledby="guide-title">
-        <img id="guide-pose" src="${DANFFY.wave}" alt="Danffy" width="150" height="141">
-        <div class="guide-body">
-          <h3 id="guide-title" class="sr-only">Danffy’s guidance</h3>
-          <div class="bubble" aria-live="polite"><strong id="guide-headline">Let’s get started.</strong><p id="guide-text"></p></div>
-          <div class="ask" role="group" aria-label="Ask Danffy">
-            <span class="ask-label">Ask Danffy:</span>
-            ${topics.map(t => `<button type="button" class="chip" data-topic="${t.id}" aria-expanded="false">${t.question}</button>`).join('')}
-          </div>
-          <p id="topic-answer" class="topic-answer" aria-live="polite" hidden></p>
-        </div>
-      </div>
+      <h2 id="workbench-title" class="sr-only">Workbench</h2>
       <div class="workspace">
         <div class="workflow-panel panel">
           <div class="panel-heading"><span id="selected-test" class="eyebrow">T01 / NORMAL SUPERHEAT</span><span id="run-state" class="state-badge">READY</span></div>
           <div class="run-settings">
-            <label>Operator name<input id="operator" type="text" placeholder="e.g. Manish" autocomplete="name" maxlength="100"></label>
-            <label>Data source<select id="mode"><option value="MOCK">Mock demonstrator</option><option value="LIVE">Live / approved adapter</option></select></label>
+            <label data-guide-target="operator">Operator name<input id="operator" type="text" placeholder="Your name" autocomplete="name" maxlength="100"></label>
+            <label data-guide-target="mode">Data source<select id="mode"><option value="MOCK">Mock practice</option><option value="LIVE">Live controller</option></select></label>
           </div>
           <ol id="steps" class="steps" aria-label="Workflow stages"></ol>
-          <div class="instruction-box" aria-live="polite" aria-atomic="true"><span id="step-caption" class="eyebrow">BEFORE YOU START</span><h3 id="instruction-title">Establish your baseline.</h3><p id="instruction">Set suction temperature to 3 C and pressure to 3 bar(a). Requests off. Sensor valid, state NORMAL, no alarm.</p><p id="criteria-summary" class="fine-print"></p></div>
-          <div class="run-actions"><button id="start" class="primary-button" type="button">Start T01 <span aria-hidden="true">&#8594;</span></button><button id="cancel" class="secondary-button" type="button" disabled>Cancel run</button><button id="retry-save" class="secondary-button" type="button" hidden>Retry evidence save</button></div>
+          <div id="instruction-box" class="instruction-box"><div id="guide-art">${mascot('ready')}</div><div class="instruction-copy" aria-live="polite" aria-atomic="true"><span id="step-caption" class="eyebrow">BEFORE YOU START</span><h3 id="guide-headline">Ready for T01?</h3><p id="guide-text"></p></div></div>
+          <div id="guidance-row" class="guidance-row" data-mood="action"><div class="guidance-message"><span class="signal-character" aria-hidden="true"><span class="signal-eyes"></span><span class="signal-mouth"></span></span><p id="guidance-cue" class="guidance-cue" role="status"></p></div><button id="show-action" class="guide-button" type="button" hidden>Find control <span aria-hidden="true">&#8599;</span></button></div>
+          <div class="run-actions"><button id="start" data-guide-target="start" class="primary-button" type="button">Start T01</button><button id="cancel" class="secondary-button" type="button" hidden>Cancel run</button><button id="retry-save" data-guide-target="save" class="secondary-button" type="button" hidden>Retry save</button></div>
           <p id="persistence" class="fine-print" role="status">No run started. Evidence is stored locally.</p>
-          <div id="result" class="result" hidden></div>
-          <details class="config-details"><summary>Criteria &amp; integration notes</summary><div id="config-summary"></div></details>
+          <div id="result" data-guide-target="result" class="result" hidden></div>
+          <details class="config-details"><summary>Test limits &amp; setup</summary><p id="criteria-summary"></p><div id="config-summary"></div></details>
         </div>
         <aside class="panel controls-panel" aria-labelledby="controls-title">
           <div class="panel-heading"><h3 id="controls-title">Virtual controls</h3><span id="quality" class="pill mock">MOCK</span></div>
           <p id="control-note" class="control-note">Training only. Synthetic pressure-temperature reference; not a refrigerant model.</p>
           <fieldset id="mock-controls">
             <legend class="sr-only">Mock input controls</legend>
-            <label class="slider-label" for="temperature">Suction temperature <output id="temperature-output" for="temperature">3.0 C</output></label>
-            <input id="temperature" type="range" min="-1" max="12" step="0.1" value="3">
-            <div class="range-ends"><span>-1 C</span><span>12 C</span></div>
-            <label class="slider-label" for="pressure">Evaporating pressure <output id="pressure-output" for="pressure">3.00 bar(a)</output></label>
-            <input id="pressure" type="range" min="2" max="4" step="0.01" value="3">
-            <div class="range-ends"><span>2 bar(a)</span><span>4 bar(a)</span></div>
-            <label class="switch-row"><span>Defrost request<small>Hold through T03 recovery</small></span><input id="defrost" type="checkbox"></label>
-            <label class="switch-row"><span>Fault request<small>F01 manual demo, not a guided test</small></span><input id="fault" type="checkbox"></label>
-            <details class="simulation-details"><summary>Communication failure demo</summary><label class="check-label"><input id="disconnect" type="checkbox"> Disconnect telemetry</label><label class="check-label"><input id="freeze" type="checkbox"> Freeze sample timestamp</label></details>
-            <button id="reset-inputs" class="secondary-button full-width" type="button">Reset mock inputs</button>
+            <div class="control-group" data-guide-target="temperature"><div class="slider-label"><label for="temperature">Suction temperature</label><span class="value-editor" title="Type an exact value"><input id="temperature-value" type="number" min="-1" max="12" step="0.1" value="3.0" required aria-label="Suction temperature in degrees Celsius" aria-describedby="temperature-error"><span aria-hidden="true">C</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
+            <input id="temperature" type="range" min="-1" max="12" step="0.1" value="3" aria-describedby="temperature-hint">
+            <div class="range-ends"><span>-1 C</span><span>12 C</span></div><p id="temperature-hint" class="action-hint" hidden></p><p id="temperature-error" class="value-error" role="status" hidden></p></div>
+            <div class="control-group" data-guide-target="pressure"><div class="slider-label"><label for="pressure">Evaporating pressure</label><span class="value-editor" title="Type an exact value"><input id="pressure-value" type="number" min="2" max="4" step="0.01" value="3.00" required aria-label="Evaporating pressure in bar absolute" aria-describedby="pressure-error"><span aria-hidden="true">bar(a)</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
+            <input id="pressure" type="range" min="2" max="4" step="0.01" value="3" aria-describedby="pressure-hint">
+            <div class="range-ends"><span>2 bar(a)</span><span>4 bar(a)</span></div><p id="pressure-hint" class="action-hint" hidden></p><p id="pressure-error" class="value-error" role="status" hidden></p></div>
+            <label class="switch-row" data-guide-target="defrost"><span>Defrost request<small id="defrost-hint">Hold through T03 recovery</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
+            <details class="simulation-details"><summary>Advanced mock controls</summary><label class="switch-row" data-guide-target="fault"><span>Fault request<small>Separate F01 demonstration</small></span><input id="fault" type="checkbox"></label><label class="check-label"><input id="disconnect" type="checkbox"> Disconnect telemetry</label><label class="check-label"><input id="freeze" type="checkbox"> Freeze timestamp</label></details>
+            <button id="reset-inputs" data-guide-target="reset" class="text-button" type="button">Reset inputs</button>
           </fieldset>
-          <div class="telemetry" aria-labelledby="telemetry-title"><h4 id="telemetry-title">Live values</h4><dl id="values"></dl><p id="sample-time" class="fine-print">Waiting for a sample.</p></div>
-          <p class="fine-print boundary-note">VALVE_CMD is a command, not measured motion. Use Alsmart Service Tool for full controller monitoring.</p>
+          <div class="telemetry" data-guide-target="values" aria-labelledby="telemetry-title"><h4 id="telemetry-title">Controller values</h4><dl id="values"></dl><details><summary>Sample details</summary><dl id="values-details"></dl><p id="sample-time" class="fine-print">Waiting for a sample.</p><p class="fine-print">Valve command is requested opening, not measured position.</p></details></div>
         </aside>
       </div>
     </section>
-    <section class="section" id="evidence" aria-labelledby="evidence-title">
-      <div class="section-heading"><div><span class="eyebrow">STEP 3</span><h2 id="evidence-title">Run notebook</h2><p>Every run is saved: passed, failed, errored or cancelled.</p></div><button id="refresh-history" class="secondary-button" type="button">Refresh notebook</button></div>
-      <div id="history" class="history panel"><p>No saved runs yet. Start with a small, steady baseline.</p></div>
+    <section class="section" id="evidence" data-guide-target="notebook" aria-labelledby="evidence-title">
+      <div class="section-heading"><div><h2 id="evidence-title">Notebook <span id="notebook-count" class="count">0</span></h2><p>Live evidence is protected.</p></div><div class="notebook-actions"><button id="export-notebook" class="secondary-button" type="button">Export</button><button id="clear-mock" class="text-button" type="button">Clear mock runs</button></div></div>
+      <div class="notebook-toolbar"><label class="sr-only" for="history-search">Search notebook</label><input id="history-search" type="search" placeholder="Find a test, operator or run"><label class="sr-only" for="history-source">Filter data source</label><select id="history-source"><option value="ALL">All sources</option><option value="MOCK">Mock only</option><option value="LIVE">Live only</option></select><button id="refresh-history" class="text-button" type="button">Refresh</button></div>
+      <p id="notebook-status" class="fine-print" role="status"></p>
+      <div id="history" class="history panel"><p>No runs yet.</p></div>
     </section>
+    <footer class="site-footer">Read-only controller connection. Mock results are practice, not live acceptance.</footer>
+    </div>
   </main>
-  <footer class="site-footer"><div class="wrap footer-inner"><span>COOL-BENCH · SDU &amp; Danfoss project, Group 23</span><span>Operator workflow by Manish · v1.0.0</span><span>Mock evidence proves the workflow, not the controller.</span></div></footer>
+  <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">A little help.</h2><button id="close-help" class="secondary-button" type="button" autofocus>Done</button></div><p class="dialog-intro">Follow the instruction, then the highlighted control.</p>${topics.map(t => `<details class="help-topic"><summary>${t.question}</summary><p>${t.answer}</p></details>`).join('')}</dialog>
+  <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description"><h2 id="delete-title">Delete mock runs?</h2><p id="delete-description"></p><p class="fine-print">This cannot be undone. Live and running tests stay safe.</p><p id="delete-error" class="dialog-error" role="alert" hidden></p><div class="dialog-actions"><button id="backup-selection" class="text-button" type="button">Download backup</button><button id="cancel-delete" class="secondary-button" type="button" autofocus>Keep runs</button><button id="confirm-delete" class="primary-button" type="button">Delete mock runs</button></div></dialog>
 `;
 
-let openTopic: string | null = null;
-document.querySelectorAll<HTMLButtonElement>('[data-topic]').forEach(button => {
-  button.onclick = () => {
-    openTopic = openTopic === button.dataset.topic ? null : button.dataset.topic ?? null;
-    const topic = topics.find(t => t.id === openTopic);
-    const answer = document.getElementById('topic-answer')!;
-    answer.hidden = !topic;
-    answer.textContent = topic?.answer ?? '';
-    document.querySelectorAll<HTMLButtonElement>('[data-topic]').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.topic === openTopic)));
-  };
-});
+element('open-help').onclick = () => element<HTMLDialogElement>('help-dialog').showModal();
+element('close-help').onclick = () => element<HTMLDialogElement>('help-dialog').close();
+function markNavigation(): void {
+  document.querySelectorAll<HTMLAnchorElement>('.topnav a').forEach(link => {
+    if (link.hash === (location.hash || '#scenarios')) link.setAttribute('aria-current', 'location');
+    else link.removeAttribute('aria-current');
+  });
+}
+window.addEventListener('hashchange', markNavigation);
+markNavigation();
 
 function element<T extends HTMLElement = HTMLElement>(id: string): T {
   const node = document.getElementById(id);
@@ -150,11 +135,25 @@ function setText(id: string, text: string): void {
   const node = element(id);
   if (node.textContent !== text) node.textContent = text;
 }
+function setHtml(id: string, html: string): void {
+  const node = element(id);
+  // Cache the input, since browsers normalize entities when reading innerHTML.
+  if (node.dataset.content !== html) {
+    node.innerHTML = html;
+    node.dataset.content = html;
+  }
+}
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 function showError(error: unknown): void {
-  element('error').textContent = errorMessage(error);
+  const detail = errorMessage(error);
+  setText('error-title', saveFailed ? 'Result not saved.' : !healthy ? 'Local service unavailable.' : 'Action could not finish.');
+  setText('error-action', saveFailed
+    ? 'Keep this page open. Download JSON below, then retry saving.'
+    : !healthy ? 'Start the local server with npm start, then choose Reconnect service.'
+      : 'Check the details below, then try again.');
+  setText('error-detail', detail);
   element('error').hidden = false;
 }
 async function api<T>(path: string, value?: unknown): Promise<T> {
@@ -182,6 +181,8 @@ let busy = false;
 let lastSaved = 0;
 let renderedResultId: string | null = null;
 let history: RunSummary[] = [];
+let notebookBusy = false;
+let pendingDeletion: string[] = [];
 type RunSummary = Pick<Run, 'run_id' | 'scenario' | 'mode' | 'operator' | 'started_at' | 'ended_at' | 'status' | 'reason' | 'official_acceptance'>;
 
 function running(): boolean { return workflow?.run.status === 'RUNNING'; }
@@ -192,9 +193,14 @@ function awaitingFinalSave(): boolean {
   return workflow !== null && workflow.run.status !== 'RUNNING' && savedTerminalId !== workflow.run.run_id;
 }
 
+function invalidControl(): HTMLInputElement | null {
+  return mode === 'MOCK' ? document.querySelector<HTMLInputElement>('.value-editor input[aria-invalid="true"]') : null;
+}
+
 function renderWorkflow(): void {
   const scenario = scenarios.find(s => s.id === selected)!;
   const active = running();
+  element('steps').dataset.status = workflow?.run.status.toLowerCase() ?? 'ready';
   element('selected-test').textContent = `${selected} / ${scenario.name.toUpperCase()}`;
   setText('run-state', saveFailed ? 'NOT SAVED' : workflow?.run.status ?? 'READY');
   element('run-state').className = `state-badge ${workflow?.run.status.toLowerCase() ?? ''}`;
@@ -208,23 +214,22 @@ function renderWorkflow(): void {
   else if (stage === 'STIMULUS') index = 1;
   else if (stage === 'RESPONSE' || stage === 'DEFROST') index = 2;
   else if (stage === 'RECOVERY') index = 3;
-  element('steps').innerHTML = labels.map((label, i) => `<li ${i === index ? 'aria-current="step"' : ''} class="${i < index ? 'done' : ''}"><span>${i < index ? '&#10003;' : i + 1}</span>${label}</li>`).join('');
-  setText('step-caption', workflow ? `${workflow.run.status === 'RUNNING' ? 'IN PROGRESS' : 'RUN COMPLETE'} / ${workflow.stage}` : 'BEFORE YOU START');
-  const titles = { BASELINE: 'Establish your baseline.', STIMULUS: selected === 'T02' ? 'Turn up the temperature.' : 'Request one defrost cycle.', RESPONSE: 'Watch for the response.', DEFROST: 'Let the timer do its work.', RECOVERY: 'Back to normal. Keep holding.', COMPLETE: workflow?.run.reason ?? '' };
-  setText('instruction-title', workflow ? titles[workflow.stage] : titles.BASELINE);
-  setText('instruction', workflow?.run.reason ??
-    `Set suction temperature to ${config.target_temperature_c} C and pressure to ${config.target_pressure_bar} bar(a). Requests off. Sensor valid, state NORMAL, no alarm.`);
+  const steps = labels.map((label, i) => `<li ${i === index ? 'aria-current="step"' : ''} class="${i < index ? 'done' : ''}"><span>${i < index ? '&#10003;' : i + 1}</span>${label}</li>`).join('');
+  setHtml('steps', steps);
+  setText('step-caption', workflow ? workflow.stage === 'COMPLETE' ? 'YOUR RESULT' : `DANFFY / ${workflow.stage}` : 'DANFFY / BEFORE YOU START');
   setText('criteria-summary', `Baseline hold ${config.baseline_hold_ms / 1000} s; temperature tolerance +/- ${config.temperature_tolerance_c} C; pressure +/- ${config.pressure_tolerance_bar} bar; SH reference +/- ${config.sh_tolerance_k} K.`);
-  element<HTMLButtonElement>('start').disabled = active || busy || !healthy || saveFailed || awaitingFinalSave() || blockedByInterrupted() || (mode === 'LIVE' && !liveConfig);
-  element('start').innerHTML = `Start ${selected} <span aria-hidden="true">&#8594;</span>`;
+  element<HTMLButtonElement>('start').disabled = active || busy || !healthy || saveFailed || awaitingFinalSave() || blockedByInterrupted() || invalidControl() !== null || !element<HTMLInputElement>('operator').value.trim() || (mode === 'LIVE' && !liveConfig);
+  setText('start', workflow && !active ? `Run ${selected} again` : `Start ${selected}`);
+  element('start').hidden = active;
   element<HTMLButtonElement>('cancel').disabled = !active || busy;
+  element('cancel').hidden = !active;
   element<HTMLInputElement>('operator').disabled = active || busy;
   element<HTMLSelectElement>('mode').disabled = active || busy || saveFailed || awaitingFinalSave();
   document.querySelectorAll<HTMLButtonElement>('[data-scenario]').forEach(button => {
     button.disabled = active || busy || saveFailed || awaitingFinalSave();
     button.setAttribute('aria-pressed', String(button.dataset.scenario === selected));
     const label = button.querySelector('[data-select-label]');
-    if (label) label.textContent = button.dataset.scenario === selected ? 'Selected for your next run' : 'Choose this test';
+    if (label) label.textContent = button.dataset.scenario === selected ? '\u2713' : '';
   });
   element('retry-save').hidden = !saveFailed;
   element<HTMLButtonElement>('retry-save').disabled = busy;
@@ -232,88 +237,197 @@ function renderWorkflow(): void {
   result.hidden = !workflow || workflow.run.status === 'RUNNING';
   if (workflow && workflow.run.status !== 'RUNNING' && renderedResultId !== workflow.run.run_id) {
     const run = workflow.run;
-    result.innerHTML = `<div class="result-heading"><strong class="verdict ${run.status.toLowerCase()}">${escape(run.status)}</strong><span>${run.mode === 'MOCK' ? 'MOCK EVIDENCE / NOT ACCEPTANCE' : 'LIVE RUN / REVIEW REQUIRED'}</span></div>
-      <p>${escape(run.reason)}</p><ul class="check-list">${run.checks.map(check => `<li><span class="${check.passed ? 'check-pass' : 'check-fail'}">${check.passed ? '&#10003;' : '&#215;'}</span><div><strong>${escape(check.name)}</strong><small>${escape(check.reason)}</small></div></li>`).join('')}</ul>
+    result.dataset.verdict = run.status.toLowerCase();
+    result.innerHTML = `<div class="result-heading"><strong class="verdict ${run.status.toLowerCase()}">${escape(run.status)}</strong><span>${run.mode === 'MOCK' ? 'PRACTICE RESULT' : 'LIVE RUN / REVIEW REQUIRED'}</span></div>
+      ${run.status === 'ERROR' ? `<details class="result-reason"><summary>Why this run stopped</summary><p>${escape(run.reason)}</p></details>` : `<p>${escape(run.reason)}</p>`}${run.checks.length ? `<details class="result-checks" ${run.status === 'FAIL' ? 'open' : ''}><summary>${run.checks.filter(check => check.passed).length} of ${run.checks.length} checks passed</summary><ul class="check-list">${run.checks.map(check => `<li><span class="${check.passed ? 'check-pass' : 'check-fail'}">${check.passed ? '&#10003;' : '&#215;'}</span><div><strong>${escape(check.name)}</strong><small>${escape(check.reason)}</small></div></li>`).join('')}</ul></details>` : ''}
       <div class="result-actions"><button class="secondary-button" type="button" id="export-json">Download JSON</button><button class="text-button" type="button" id="export-csv">Download samples CSV</button></div><p class="fine-print mono">Run ${escape(run.run_id)}</p>`;
     element('export-json').onclick = () => downloadRun(run);
     element('export-csv').onclick = () => downloadSamples(run);
     renderedResultId = run.run_id;
   }
   renderGuide();
+  renderHighlights();
+  renderNotebookActions();
 }
 
-function guidance(): [Pose, string, string] {
+function renderHighlights(): void {
+  let targets: string[] = [];
+  let cue = '';
+  let observing = false;
+  let action = 'Find control';
+  const hints: Record<string, string> = {};
+  if (saveFailed) {
+    targets = ['save'];
+    cue = 'Save your evidence before continuing';
+    action = 'Go to save';
+  } else if (!healthy) {
+    targets = ['connection'];
+    cue = 'Reconnect after starting the server';
+    action = 'Go to reconnect';
+  } else if (blockedByInterrupted()) {
+    targets = ['notebook'];
+    cue = 'Close the unfinished run in your notebook';
+    action = 'Open notebook';
+    observing = true;
+  } else if (invalidControl()) {
+    targets = [invalidControl()!.id.replace('-value', '')];
+    cue = 'Check the typed value';
+    action = 'Fix value';
+  } else {
+    if (workflow && !running()) {
+      const recovery = recoveryGuide(workflow.run.reason, mode);
+      const needsReset = (workflow.run.status === 'ERROR' || workflow.run.status === 'FAIL') && recovery.target === 'reset';
+      targets = [needsReset ? 'reset' : 'result'];
+      observing = targets[0] === 'result';
+      cue = workflow.run.status === 'PASS' ? 'Checks complete. Your result is below.' : 'Review before your next run';
+      action = targets[0] === 'reset' ? 'Go to reset' : 'View result';
+    } else if (mode === 'LIVE' && !liveConfig) {
+      targets = ['mode'];
+      cue = 'Choose Mock practice to continue';
+      action = 'Change source';
+    } else if (!workflow) {
+      const named = element<HTMLInputElement>('operator').value.trim().length > 0;
+      targets = [named ? 'start' : 'operator'];
+      cue = named ? 'All set. Start when ready.' : 'First, add your name';
+      action = named ? 'Go to start' : 'Add name';
+    } else if (mode === 'LIVE') {
+      targets = ['values'];
+      cue = 'Use the physical bench controls';
+      observing = true;
+      action = 'View readings';
+    } else if (workflow.stage === 'STIMULUS') {
+      targets = [selected === 'T02' ? 'temperature' : 'defrost'];
+      cue = 'Your turn';
+      action = selected === 'T02' ? 'Find slider' : 'Find switch';
+      hints.temperature = `YOUR TURN / Raise by at least ${config.high_temperature_step_c} C. Keep pressure steady.`;
+    } else if (workflow.stage === 'BASELINE') {
+      if (Math.abs(simulator.temperature - config.target_temperature_c) > config.temperature_tolerance_c) targets.push('temperature');
+      if (Math.abs(simulator.pressure - config.target_pressure_bar) > config.pressure_tolerance_bar) targets.push('pressure');
+      if (simulator.defrost) targets.push('defrost');
+      if (simulator.fault) targets.push('fault');
+      cue = targets.length ? 'Match the baseline inputs' : 'Inputs set. Checking stability...';
+      hints.temperature = `SET BASELINE / Bring to ${config.target_temperature_c} C.`;
+      hints.pressure = `SET BASELINE / Bring to ${config.target_pressure_bar} bar(a).`;
+      if (!targets.length) { targets = ['values']; observing = true; }
+      action = observing ? 'View readings' : 'Find input';
+    } else {
+      targets = ['values'];
+      cue = 'Inputs set. Keep them steady.';
+      observing = true;
+      action = 'View readings';
+    }
+  }
+  document.querySelectorAll<HTMLElement>('[data-guide-target]').forEach(node => {
+    const targeted = targets.includes(node.dataset.guideTarget ?? '');
+    node.classList.toggle('guided-focus', targeted && !observing);
+    node.classList.toggle('guide-observe', targeted && observing);
+    node.dataset.guideActive = String(targeted);
+  });
+  for (const id of ['temperature', 'pressure']) {
+    const visible = targets.includes(id) && Boolean(hints[id]);
+    element(`${id}-hint`).hidden = !visible;
+    if (visible) setText(`${id}-hint`, hints[id]!);
+  }
+  setText('defrost-hint', targets.includes('defrost')
+    ? workflow?.stage === 'BASELINE' ? 'BASELINE / Switch off to continue' : 'YOUR TURN / Switch on and hold through recovery'
+    : 'Hold through T03 recovery');
+  setText('guidance-cue', cue);
+  element('guidance-cue').dataset.state = observing ? 'observing' : 'action';
+  const attention = saveFailed || !healthy || blockedByInterrupted() || invalidControl() !== null
+    || (mode === 'LIVE' && !liveConfig) || workflow?.run.status === 'ERROR' || workflow?.run.status === 'FAIL';
+  element('guidance-row').dataset.mood = attention ? 'attention' : workflow?.run.status === 'PASS'
+    ? 'success' : observing ? running() ? 'watching' : 'ready' : 'action';
+  setHtml('show-action', `${escape(action)} <span aria-hidden="true">&#8599;</span>`);
+  element('show-action').hidden = targets.length === 0;
+  if (targets.includes('fault')) {
+    element('fault').closest<HTMLDetailsElement>('details')!.open = true;
+  }
+}
+
+function guidance(): [Scene, string, string] {
   const c = config;
-  if (saveFailed) return ['wrench', 'Your evidence is not saved yet.', 'Keep this page open, download the JSON as a backup, make sure the local service is running, then press Retry evidence save.'];
-  if (!healthy) return ['wrench', 'I can’t reach the local service.', 'Start it with "npm start" (or "python -m server") in the project folder, then press Reconnect service.'];
-  if (mode === 'LIVE' && !liveConfig) return ['wave', 'Live mode is locked on purpose.', 'It needs Marks’s adapter sending real controller values and an approved config/acceptance.local.json. Switch the data source back to Mock to practise.'];
+  if (saveFailed) return ['repair', 'Save before you leave.', 'Download JSON below as a backup, then retry saving.'];
+  if (!healthy) return ['repair', 'The service is offline.', 'Start it with npm start, then reconnect here.'];
+  if (blockedByInterrupted()) return ['repair', 'There’s an unfinished run.', 'Close the interrupted run in the notebook before starting another.'];
+  if (mode === 'LIVE' && !liveConfig) return ['repair', 'Live mode isn’t ready yet.', 'An adapter and approved setup are required. Choose Mock to practise, or open Help for the checklist.'];
+  const invalid = invalidControl();
+  if (invalid) return [invalid.id.startsWith('temperature') ? 'temperature' : 'pressure', 'Check the typed value.', 'Use the range shown beside the control. Escape restores the last applied value.'];
   if (!workflow) {
     const intro: Record<Scenario, string> = {
-      T01: `T01 checks the controller at a steady point. Keep ${c.target_temperature_c} °C and ${c.target_pressure_bar} bar(a) for ${c.baseline_hold_ms / 1000} s and I’ll compare its superheat with an independent reference.`,
-      T02: `T02 checks that the valve opens when superheat rises. After the baseline, raise suction temperature by at least ${c.high_temperature_step_c} °C while pressure stays fixed.`,
-      T03: 'T03 runs one defrost cycle: NORMAL → DEFROST → NORMAL. After the baseline, switch Defrost request on and keep it on until the end.',
+      T01: `Set ${c.target_temperature_c} C and ${c.target_pressure_bar} bar(a), with requests off. I’ll check the steady superheat.`,
+      T02: 'Start at the baseline. I’ll tell you when to raise the temperature and watch the valve respond.',
+      T03: 'Start with requests off. I’ll tell you when to hold Defrost request through one complete cycle.',
     };
-    return ['wave', `Ready for ${selected}? Enter your name and press Start.`, intro[selected]];
+    return ['ready', `Let’s check ${selected === 'T03' ? 'defrost' : 'superheat'}.`, intro[selected]];
   }
   const run = workflow.run;
-  if (run.status === 'PASS') return ['result', 'PASS: every check was met!', run.mode === 'MOCK'
-    ? 'This mock PASS proves the workflow works, not the controller. Download the JSON if you want to keep it.'
-    : 'Saved as live evidence. Formal acceptance still needs three consecutive passes and team review.'];
-  if (run.status === 'FAIL') return ['wrench', 'FAIL: the controller reacted wrongly.', 'The data was valid, so this is a real finding. Open the checks below to see which one failed and why.'];
-  if (run.status === 'ERROR') return ['wave', 'ERROR: I couldn’t judge this run.', `${run.reason} Fix the inputs or connection and start again. ERROR is never counted as a pass.`];
-  if (run.status === 'ABORTED') return ['wave', 'Run cancelled.', 'It is still saved in the run notebook as ABORTED, so nothing disappears.'];
-  const tips: Record<string, string> = {
-    BASELINE: `Hold the inputs steady at ${c.target_temperature_c} °C and ${c.target_pressure_bar} bar(a). I need ${c.baseline_hold_ms / 1000} s of stable NORMAL readings before I judge anything.`,
+  if (run.status === 'PASS') return ['success', 'That’s a pass.', run.mode === 'MOCK' ? 'Practice complete. Review the checks below or try another test.' : 'Review the live evidence below. Formal acceptance still needs three consecutive passes and team review.'];
+  if (run.status === 'FAIL' || run.status === 'ERROR') {
+    if (savedTerminalId === run.run_id && /evidence persistence failed/i.test(run.reason)) {
+      return ['ready', 'Your evidence is saved.', 'The interrupted test could not be judged. Start a new run when ready.'];
+    }
+    const recovery = recoveryGuide(run.reason, mode);
+    return ['repair', recovery.title, recovery.instruction];
+  }
+  if (run.status === 'ABORTED') return ['ready', 'Stopped, as requested.', 'The partial result is in your notebook. Start again whenever you’re ready.'];
+  const tips: Record<string, [Scene, string, string]> = {
+    BASELINE: [Math.abs(simulator.pressure - c.target_pressure_bar) > c.pressure_tolerance_bar && mode === 'MOCK' ? 'pressure' : 'waiting', 'Set it. Then hold steady.', `${c.target_temperature_c} C, ${c.target_pressure_bar} bar(a), requests off. Hold for ${c.baseline_hold_ms / 1000} seconds.`],
     STIMULUS: selected === 'T02'
-      ? `Now raise suction temperature by at least ${c.high_temperature_step_c} °C. Don’t touch the pressure. Moving it makes the run ERROR.`
-      : 'Switch Defrost request on now, and keep it on through recovery so I can check it doesn’t retrigger.',
+      ? ['temperature', 'Turn up the temperature.', `Raise suction temperature by at least ${c.high_temperature_step_c} C. Keep pressure fixed.`]
+      : ['defrost', 'Request one defrost cycle.', 'Turn Defrost request on and keep it on until the test finishes.'],
     RESPONSE: selected === 'T02'
-      ? `Watching: SH must rise ≥ ${c.high_sh_increase_k} K and VALVE_CMD open ≥ ${c.high_valve_increase_pct} points within ${c.response_timeout_ms / 1000} s.`
-      : 'Request seen. Waiting for STATE to switch to DEFROST.',
-    DEFROST: `Defrost is running. The valve should sit at ${c.defrost_valve_pct} % for about ${c.defrost_duration_ms / 1000} s. Keep the request held.`,
-    RECOVERY: `Back to NORMAL. Keep holding for ${c.recovery_hold_ms / 1000} s while I confirm normal control comes back without a second defrost.`,
+      ? ['response', 'Watching the valve respond.', `Hold the inputs steady. The controller has ${c.response_timeout_ms / 1000} seconds to respond.`]
+      : ['waiting', 'Waiting for defrost.', 'Keep the request on while the controller changes state.'],
+    DEFROST: ['defrost', 'Defrost is underway.', `Keep the request on. This phase should last about ${c.defrost_duration_ms / 1000} seconds.`],
+    RECOVERY: ['waiting', 'Back to normal.', `Keep holding the request for ${c.recovery_hold_ms / 1000} more seconds. I’m checking recovery.`],
   };
-  return ['wrench', `Running ${selected}: ${workflow.stage.toLowerCase()}.`, tips[workflow.stage] ?? run.reason];
+  return tips[workflow.stage] ?? ['repair', 'Check the run.', run.reason];
 }
 
 function renderGuide(): void {
-  const [pose, headline, text] = guidance();
-  const image = element<HTMLImageElement>('guide-pose');
-  if (image.getAttribute('src') !== DANFFY[pose]) image.setAttribute('src', DANFFY[pose]);
+  const [scene, headline, text] = guidance();
+  element('instruction-box').dataset.tone = saveFailed || !healthy || blockedByInterrupted() || workflow?.run.status === 'ERROR' || workflow?.run.status === 'FAIL'
+    ? 'attention' : workflow?.run.status === 'PASS' ? 'success' : running() ? 'active' : 'ready';
+  setHtml('guide-art', mascot(scene));
   setText('guide-headline', headline);
   setText('guide-text', text);
+  element('reconnect').hidden = healthy;
+  if (healthy && !(mode === 'LIVE' && !liveConfig)) element('notice').hidden = true;
 }
 
 function renderConfig(): void {
-  element('mode-label').textContent = mode === 'MOCK' ? 'MOCK / NOT LIVE ACCEPTANCE' : 'LIVE / APPROVAL REQUIRED';
+  element('mode-label').textContent = mode === 'MOCK' ? 'Mock practice' : liveConfig ? 'Live / read-only' : 'Live / locked';
   element('mode-label').className = `pill ${mode === 'MOCK' ? 'mock' : ''}`;
   element('notice').textContent = mode === 'MOCK'
-    ? 'Mock mode is on. All controls and responses are synthetic. No controller is connected or written to.'
-    : liveConfig ? 'Live mode: use the physical controls. Only normalized telemetry is read; no hardware commands are sent.'
-      : 'Live mode is locked. Approved criteria, reference data and Marks’s demonstrated telemetry adapter are still required.';
+    ? 'Practice mode. No hardware connected.'
+    : liveConfig ? 'Use physical controls. This app only reads telemetry.' : 'Live mode needs an approved setup. Open Help for details.';
+  element('notice').hidden = healthy && (mode === 'MOCK' || liveConfig !== null);
   element<HTMLFieldSetElement>('mock-controls').disabled = mode === 'LIVE';
   element('controls-title').textContent = mode === 'MOCK' ? 'Virtual controls' : 'Physical controls';
   element('control-note').textContent = mode === 'MOCK'
-    ? 'Training only. Synthetic pressure-temperature reference; not a refrigerant model.'
-    : 'Use approved bench controls. This interface never writes inputs to the controller. Keep Alsmart Service Tool open for monitoring.';
+    ? 'Simulated inputs'
+    : 'Use the physical bench controls. No hardware writes.';
   element('config-summary').innerHTML = `
     <p><strong>${escape(config.id)}</strong> / baseline ${escape(config.baseline_id)}</p>
     <p>Reference: ${escape(config.reference_id)}. Pressure: ${escape(config.pressure_unit)}. App: ${escape(config.controller_app_version)}.</p>
     <p>${config.approval ? `Approved by ${escape(config.approval.approved_by)} at ${escape(config.approval.approved_at)}.` : 'All numerical criteria here are demonstration choices, not engineering-approved acceptance limits.'}</p>
     <p>T02: temperature step &ge; ${config.high_temperature_step_c} C, SH rise &ge; ${config.high_sh_increase_k} K, valve rise &ge; ${config.high_valve_increase_pct} percentage points within ${config.response_timeout_ms / 1000} s.</p>
     <p>T03: ${config.defrost_duration_ms / 1000} s +/- ${config.defrost_tolerance_ms / 1000} s at ${config.defrost_valve_pct}% command; ${config.recovery_hold_ms / 1000} s held-request recovery.</p>
-    <p>Marks owns raw communication mapping. Matús owns final verification/evidence review. F01 stays a separate manual fault record. Hardware wiring/power approval is outside this tool.</p>`;
+    <p>F01 fault verification is a separate manual test.</p>`;
 }
 
 function renderSample(): void {
   const values: [string, string][] = sample ? [
-    ['T_SUCTION', format(sample.T_SUCTION, 'C')], ['P_EVAP', format(sample.P_EVAP, 'bar(a)')],
-    ['T_SAT', format(sample.T_SAT, 'C')], ['SH', format(sample.SH, 'K')],
-    ['VALVE_CMD', format(sample.VALVE_CMD, '% commanded')], ['STATE', sample.STATE],
-    ['SENSOR_VALID', String(sample.SENSOR_VALID)], ['ALARM_ACTIVE', String(sample.ALARM_ACTIVE)],
-    ['DEFROST_REQUEST', String(sample.DEFROST_REQUEST)], ['FAULT_REQUEST', String(sample.FAULT_REQUEST)],
-  ] : [['TELEMETRY', 'Unavailable']];
-  element('values').innerHTML = values.map(([name, value]) => `<div><dt>${name}</dt><dd>${escape(value)}</dd></div>`).join('');
+    ['Suction', format(sample.T_SUCTION, 'C')], ['Pressure', format(sample.P_EVAP, 'bar(a)')],
+    ['Saturation', format(sample.T_SAT, 'C')], ['Superheat', format(sample.SH, 'K')],
+    ['Valve command', format(sample.VALVE_CMD, '%')], ['State', sample.STATE],
+  ] : [['Telemetry', 'Unavailable']];
+  setHtml('values', values.map(([name, value]) => `<div><dt>${name}</dt><dd>${escape(value)}</dd></div>`).join(''));
+  const details = sample ? [
+    ['Sensor valid', String(sample.SENSOR_VALID)], ['Alarm active', String(sample.ALARM_ACTIVE)],
+    ['Defrost request', String(sample.DEFROST_REQUEST)], ['Fault request', String(sample.FAULT_REQUEST)],
+  ] : [];
+  setHtml('values-details', details.map(([name, value]) => `<div><dt>${name}</dt><dd>${escape(value)}</dd></div>`).join(''));
   const stale = sample && Date.now() - Date.parse(sample.sample_received_at) > config.max_sample_age_ms;
   element('quality').textContent = stale ? 'STALE' : sample?.transport_quality ?? 'DISCONNECTED';
   element('sample-time').textContent = sample ? `Received ${new Date(sample.sample_received_at).toLocaleTimeString()} / ${sample.APP_VERSION}` : 'No usable telemetry. Start is blocked without a service connection.';
@@ -326,12 +440,46 @@ function format(value: number | null, unit: string): string {
 async function refreshHistory(): Promise<void> {
   history = await api<RunSummary[]>('/api/runs');
   element('run-count').textContent = String(history.length);
-  element('history').innerHTML = history.length === 0
-    ? '<p class="empty-state">No saved runs yet. Start with a small, steady baseline.</p>'
-    : `<div class="table-scroll"><table><thead><tr><th>Scenario / run</th><th>Operator</th><th>Started</th><th>Source</th><th>Result</th><th>Evidence</th></tr></thead><tbody>${history.map(run => `<tr>
+  renderHistory();
+}
+
+function visibleRuns(): RunSummary[] {
+  const query = element<HTMLInputElement>('history-search').value.trim().toLowerCase();
+  const source = element<HTMLSelectElement>('history-source').value;
+  return history.filter(run => (source === 'ALL' || run.mode === source) &&
+    `${run.scenario} ${run.operator} ${run.run_id} ${run.status}`.toLowerCase().includes(query));
+}
+
+function cleanableRuns(): RunSummary[] {
+  return history.filter(run => run.mode === 'MOCK' && run.status !== 'RUNNING');
+}
+
+function canCleanNotebook(): boolean {
+  return healthy && !running() && !busy && !saveFailed && !awaitingFinalSave() && !notebookBusy;
+}
+
+function renderNotebookActions(): void {
+  element<HTMLButtonElement>('clear-mock').disabled = !canCleanNotebook() || cleanableRuns().length === 0;
+  element<HTMLButtonElement>('export-notebook').disabled = notebookBusy || visibleRuns().length === 0;
+  document.querySelectorAll<HTMLButtonElement>('[data-delete]').forEach(button => { button.disabled = !canCleanNotebook(); });
+}
+
+function renderHistory(): void {
+  const visible = visibleRuns();
+  setText('notebook-count', visible.length === history.length ? String(history.length) : `${visible.length} / ${history.length}`);
+  element('history').innerHTML = visible.length === 0
+    ? `<div class="empty-state"><strong>${history.length ? 'No matching runs.' : 'A fresh notebook.'}</strong><p>${history.length ? 'Try another search or show all sources.' : 'Your first result will appear here.'}</p>${history.length ? '<button id="clear-filters" class="text-button" type="button">Clear filters</button>' : ''}</div>`
+    : `<div class="table-scroll"><table><thead><tr><th>Test / run</th><th>Operator</th><th>Started</th><th>Source</th><th>Result</th><th>Actions</th></tr></thead><tbody>${visible.map(run => `<tr>
       <td><strong>${escape(run.scenario)}</strong><small class="mono">${escape(run.run_id.slice(0, 8))}</small></td><td>${escape(run.operator)}</td><td>${escape(new Date(run.started_at).toLocaleString())}</td>
       <td><span class="pill ${run.mode === 'MOCK' ? 'mock' : ''}">${escape(run.mode)}</span></td><td><span class="verdict ${run.status.toLowerCase()}">${escape(run.status)}</span></td>
-      <td><button type="button" class="text-button" data-download="${escape(run.run_id)}">JSON &#8595;</button>${run.status === 'RUNNING' && run.run_id !== workflow?.run.run_id ? `<button type="button" class="text-button" data-abort="${escape(run.run_id)}">Close interrupted run</button>` : ''}</td></tr>`).join('')}</tbody></table></div>`;
+      <td><div class="row-actions"><button type="button" class="text-button" data-download="${escape(run.run_id)}" aria-label="Download ${escape(run.scenario)} run ${escape(run.run_id.slice(0, 8))}">JSON</button>${run.mode === 'MOCK' && run.status !== 'RUNNING' ? `<button type="button" class="text-button delete-button" data-delete="${escape(run.run_id)}" aria-label="Delete mock ${escape(run.scenario)} run ${escape(run.run_id.slice(0, 8))}">Delete</button>` : run.mode === 'LIVE' ? '<span class="protected-label" title="Live evidence cannot be deleted">Protected</span>' : ''}${run.status === 'RUNNING' && run.run_id !== workflow?.run.run_id ? `<button type="button" class="text-button" data-abort="${escape(run.run_id)}">Close interrupted run</button>` : ''}</div></td></tr>`).join('')}</tbody></table></div>`;
+  const clearFilters = document.getElementById('clear-filters');
+  if (clearFilters) clearFilters.onclick = () => {
+    element<HTMLInputElement>('history-search').value = '';
+    element<HTMLSelectElement>('history-source').value = 'ALL';
+    renderHistory();
+    element('history-search').focus();
+  };
   document.querySelectorAll<HTMLButtonElement>('[data-download]').forEach(button => {
     button.onclick = () => { void api<Run>(`/api/runs/${button.dataset.download}`).then(downloadRun).catch(showError); };
   });
@@ -340,6 +488,57 @@ async function refreshHistory(): Promise<void> {
       void api(`/api/runs/${button.dataset.abort}/abort`, {}).then(refreshHistory).then(renderWorkflow).catch(showError);
     };
   });
+  document.querySelectorAll<HTMLButtonElement>('[data-delete]').forEach(button => {
+    button.onclick = () => requestDeletion([button.dataset.delete!]);
+  });
+  renderNotebookActions();
+}
+
+function requestDeletion(identifiers: string[]): void {
+  if (!canCleanNotebook() || identifiers.length === 0) return;
+  pendingDeletion = identifiers;
+  setText('backup-selection', 'Download backup');
+  setText('delete-description', `${identifiers.length === 1 ? 'This completed mock run' : `These ${identifiers.length} completed mock runs`} will be permanently removed from this computer.`);
+  element('delete-error').hidden = true;
+  element<HTMLDialogElement>('delete-dialog').showModal();
+}
+
+async function exportNotebook(identifiers: string[]): Promise<void> {
+  const runs = await Promise.all(identifiers.map(id => api<Run>(`/api/runs/${id}`)));
+  download(`COOL-BENCH-notebook-${new Date().toISOString().replace(/[:.]/g, '-')}.json`,
+    JSON.stringify({ exported_at: new Date().toISOString(), runs }, null, 2), 'application/json');
+}
+
+async function deleteMockRuns(): Promise<void> {
+  if (!canCleanNotebook() || pendingDeletion.length === 0) return;
+  busy = true;
+  notebookBusy = true;
+  renderWorkflow();
+  for (const id of ['confirm-delete', 'cancel-delete', 'backup-selection']) element<HTMLButtonElement>(id).disabled = true;
+  setText('confirm-delete', 'Deleting...');
+  try {
+    const result = await api<{ deleted: string[] }>('/api/runs/delete-mock', { run_ids: pendingDeletion, confirmed: true });
+    if (workflow && result.deleted.includes(workflow.run.run_id)) {
+      workflow = null;
+      savedTerminalId = null;
+      renderedResultId = null;
+      setText('persistence', 'Ready for a new run.');
+    }
+    await refreshHistory();
+    element<HTMLDialogElement>('delete-dialog').close();
+    setText('notebook-status', `Deleted ${result.deleted.length} mock ${result.deleted.length === 1 ? 'run' : 'runs'}.`);
+    element('history-search').focus();
+  } catch (error) {
+    setText('delete-error', errorMessage(error));
+    element('delete-error').hidden = false;
+    try { await refreshHistory(); } catch (refreshError) { showError(refreshError); }
+  } finally {
+    busy = false;
+    notebookBusy = false;
+    for (const id of ['confirm-delete', 'cancel-delete', 'backup-selection']) element<HTMLButtonElement>(id).disabled = false;
+    setText('confirm-delete', 'Delete mock runs');
+    renderWorkflow();
+  }
 }
 
 function download(name: string, text: string, mime: string): void {
@@ -390,6 +589,7 @@ async function connect(): Promise<void> {
     healthy = false;
     showError(`Local service is not ready: ${errorMessage(error)} Start it with "python -m server".`);
     element('notice').textContent = 'Evidence service unavailable or configuration invalid. Starting a run is disabled.';
+    element('notice').hidden = false;
   }
   renderWorkflow();
 }
@@ -409,6 +609,19 @@ async function start(): Promise<void> {
 }
 
 element('start').onclick = () => { void start(); };
+element('operator').oninput = renderWorkflow;
+element('show-action').onclick = () => {
+  const target = document.querySelector<HTMLElement>('[data-guide-active="true"]');
+  if (!target) return;
+  target.scrollIntoView({ block: 'center' });
+  const invalid = invalidControl();
+  const control = invalid && target.contains(invalid) ? invalid
+    : target.querySelector<HTMLElement>('input[type="range"], button, select') ?? target.querySelector<HTMLElement>('input') ?? target;
+  if (!control.matches('input, button, select')) control.tabIndex = -1;
+  control.focus({ preventScroll: true });
+  target.classList.remove('guide-located');
+  requestAnimationFrame(() => { target.classList.add('guide-located'); });
+};
 element('cancel').onclick = () => {
   if (workflow && !busy) {
     workflow.cancel(Date.now());
@@ -425,6 +638,39 @@ element('retry-save').onclick = () => {
 };
 element('reconnect').onclick = () => { void connect(); };
 element('refresh-history').onclick = () => { void refreshHistory().then(renderWorkflow).catch(showError); };
+element('history-search').oninput = renderHistory;
+element('history-source').onchange = renderHistory;
+element('clear-mock').onclick = () => requestDeletion(cleanableRuns().map(run => run.run_id));
+element('cancel-delete').onclick = () => element<HTMLDialogElement>('delete-dialog').close();
+element<HTMLDialogElement>('delete-dialog').oncancel = event => { if (notebookBusy) event.preventDefault(); };
+element<HTMLDialogElement>('delete-dialog').onclose = () => {
+  if (!element<HTMLDialogElement>('delete-dialog').open) pendingDeletion = [];
+};
+element('confirm-delete').onclick = () => { void deleteMockRuns(); };
+async function downloadNotebookSelection(identifiers: string[], fromDialog: boolean): Promise<void> {
+  if (notebookBusy || identifiers.length === 0) return;
+  notebookBusy = true;
+  renderNotebookActions();
+  for (const id of ['confirm-delete', 'cancel-delete', 'backup-selection']) element<HTMLButtonElement>(id).disabled = true;
+  try {
+    await exportNotebook(identifiers);
+    if (fromDialog) {
+      setText('backup-selection', 'Backup downloaded');
+      element('delete-error').hidden = true;
+    } else setText('notebook-status', `Exported ${identifiers.length} ${identifiers.length === 1 ? 'run' : 'runs'}.`);
+  } catch (error) {
+    if (fromDialog) {
+      setText('delete-error', errorMessage(error));
+      element('delete-error').hidden = false;
+    } else showError(error);
+  } finally {
+    notebookBusy = false;
+    for (const id of ['confirm-delete', 'cancel-delete', 'backup-selection']) element<HTMLButtonElement>(id).disabled = false;
+    renderNotebookActions();
+  }
+}
+element('export-notebook').onclick = () => { void downloadNotebookSelection(visibleRuns().map(run => run.run_id), false); };
+element('backup-selection').onclick = () => { void downloadNotebookSelection([...pendingDeletion], true); };
 document.querySelectorAll<HTMLButtonElement>('[data-scenario]').forEach(button => {
   button.onclick = () => {
     if (running() || busy || saveFailed || awaitingFinalSave()) return;
@@ -449,20 +695,90 @@ function syncControls(): void {
   simulator.fault = element<HTMLInputElement>('fault').checked;
   simulator.connected = !element<HTMLInputElement>('disconnect').checked;
   simulator.freeze = element<HTMLInputElement>('freeze').checked;
-  element('temperature-output').textContent = `${simulator.temperature.toFixed(1)} C`;
-  element('pressure-output').textContent = `${simulator.pressure.toFixed(2)} bar(a)`;
+  for (const id of ['temperature', 'pressure']) {
+    const input = element<HTMLInputElement>(id);
+    const numeric = element<HTMLInputElement>(`${id}-value`);
+    if (document.activeElement !== numeric && numeric.getAttribute('aria-invalid') !== 'true') {
+      numeric.value = Number(input.value).toFixed(id === 'temperature' ? 1 : 2);
+    }
+    input.style.setProperty('--fill', sliderFill(Number(input.value), Number(input.min), Number(input.max)));
+    input.setAttribute('aria-valuetext', id === 'temperature'
+      ? `${input.value} degrees Celsius` : `${input.value} bar absolute`);
+  }
+  renderHighlights();
 }
 for (const id of ['temperature', 'pressure', 'defrost', 'fault', 'disconnect', 'freeze']) {
-  element(id).oninput = syncControls;
+  element(id).oninput = () => {
+    if (id === 'temperature' || id === 'pressure') resetNumericDraft(id);
+    syncControls();
+    renderWorkflow();
+  };
+}
+
+function resetNumericDraft(id: string): void {
+  const numeric = element<HTMLInputElement>(`${id}-value`);
+  numeric.value = Number(element<HTMLInputElement>(id).value).toFixed(id === 'temperature' ? 1 : 2);
+  numeric.removeAttribute('aria-invalid');
+  element(`${id}-error`).hidden = true;
+}
+
+function applyNumericDraft(id: string, commit: boolean): void {
+  const numeric = element<HTMLInputElement>(`${id}-value`);
+  const slider = element<HTMLInputElement>(id);
+  const parsed = parseControlValue(numeric.value, Number(slider.min), Number(slider.max), Number(slider.step));
+  if ('error' in parsed) {
+    numeric.setAttribute('aria-invalid', 'true');
+    element(`${id}-error`).dataset.state = 'error';
+    setText(`${id}-error`, `${parsed.error} Still using ${Number(slider.value).toFixed(id === 'temperature' ? 1 : 2)} ${id === 'temperature' ? 'C' : 'bar(a)'}.`);
+    element(`${id}-error`).hidden = false;
+  } else {
+    numeric.removeAttribute('aria-invalid');
+    const pending = !commit && parsed.value !== Number(slider.value);
+    element(`${id}-error`).hidden = !pending;
+    if (pending) {
+      element(`${id}-error`).dataset.state = 'pending';
+      setText(`${id}-error`, 'Press Enter or click away to apply.');
+    }
+    if (commit) {
+      slider.value = String(parsed.value);
+      numeric.value = parsed.value.toFixed(id === 'temperature' ? 1 : 2);
+      syncControls();
+    }
+  }
+  renderWorkflow();
+}
+
+for (const id of ['temperature', 'pressure']) {
+  const numeric = element<HTMLInputElement>(`${id}-value`);
+  numeric.parentElement!.onclick = event => {
+    if (event.target !== numeric) numeric.focus();
+  };
+  numeric.onfocus = () => numeric.select();
+  numeric.oninput = () => applyNumericDraft(id, false);
+  numeric.onblur = () => applyNumericDraft(id, true);
+  numeric.onkeydown = event => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      applyNumericDraft(id, true);
+      if (numeric.getAttribute('aria-invalid') !== 'true') numeric.blur();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      resetNumericDraft(id);
+      renderWorkflow();
+      numeric.blur();
+    }
+  };
 }
 element('reset-inputs').onclick = () => {
   element<HTMLInputElement>('temperature').value = '3';
   element<HTMLInputElement>('pressure').value = '3';
   for (const id of ['defrost', 'fault', 'disconnect', 'freeze']) element<HTMLInputElement>(id).checked = false;
+  for (const id of ['temperature', 'pressure']) resetNumericDraft(id);
   syncControls();
+  renderWorkflow();
 };
 window.addEventListener('beforeunload', event => {
-  if (running() || saveFailed) event.preventDefault();
+  if (running() || saveFailed || awaitingFinalSave() || notebookBusy) event.preventDefault();
 });
 
 async function poll(): Promise<void> {
@@ -498,6 +814,7 @@ async function poll(): Promise<void> {
   }
 }
 
+syncControls();
 renderConfig();
 renderWorkflow();
 void connect();

@@ -1,0 +1,175 @@
+export type Scenario = 'T01' | 'T02' | 'T03';
+export type Mode = 'MOCK' | 'LIVE';
+export type State = 'INIT' | 'NORMAL' | 'DEFROST' | 'FAULT';
+export type Quality = 'MOCK' | 'LIVE_VALID' | 'STALE' | 'DISCONNECTED';
+export type Verdict = 'PASS' | 'FAIL' | 'ERROR' | 'ABORTED';
+
+export interface Sample {
+  sample_received_at: string;
+  transport_quality: Quality;
+  T_SUCTION: number | null;
+  P_EVAP: number | null;
+  T_SAT: number | null;
+  SH: number | null;
+  VALVE_CMD: number | null;
+  STATE: State;
+  DEFROST_REQUEST: boolean;
+  FAULT_REQUEST: boolean;
+  SENSOR_VALID: boolean;
+  ALARM_ACTIVE: boolean;
+  APP_VERSION: string;
+}
+
+export interface Criteria {
+  id: string;
+  baseline_id: string;
+  approval: { approved_by: string; approved_at: string } | null;
+  controller_app_version: string;
+  reference_id: string;
+  pressure_unit: 'bar(a)';
+  reference_points: [number, number][];
+  target_temperature_c: number;
+  target_pressure_bar: number;
+  temperature_tolerance_c: number;
+  pressure_tolerance_bar: number;
+  sh_tolerance_k: number;
+  normal_sh_min_k: number;
+  normal_sh_max_k: number;
+  valve_min_pct: number;
+  valve_max_pct: number;
+  high_temperature_step_c: number;
+  high_sh_increase_k: number;
+  high_valve_increase_pct: number;
+  baseline_hold_ms: number;
+  setup_timeout_ms: number;
+  response_timeout_ms: number;
+  defrost_duration_ms: number;
+  defrost_tolerance_ms: number;
+  defrost_valve_pct: number;
+  valve_tolerance_pct: number;
+  recovery_hold_ms: number;
+  max_sample_age_ms: number;
+}
+
+export interface Check {
+  name: string;
+  passed: boolean;
+  reason: string;
+}
+
+export interface Run {
+  run_id: string;
+  scenario: Scenario;
+  mode: Mode;
+  operator: string;
+  workflow_version: string;
+  started_at: string;
+  ended_at: string | null;
+  status: 'RUNNING' | Verdict;
+  reason: string;
+  official_acceptance: boolean;
+  config: Criteria;
+  checks: Check[];
+  events: { at: string; stage: string; message: string }[];
+  samples: Sample[];
+}
+
+const states: State[] = ['INIT', 'NORMAL', 'DEFROST', 'FAULT'];
+const qualities: Quality[] = ['MOCK', 'LIVE_VALID', 'STALE', 'DISCONNECTED'];
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function assertSample(value: unknown): asserts value is Sample {
+  if (!isRecord(value)) throw new Error('Telemetry must be a normalized object.');
+  for (const key of ['T_SUCTION', 'P_EVAP', 'T_SAT', 'SH', 'VALVE_CMD']) {
+    if (value[key] !== null && (typeof value[key] !== 'number' || !Number.isFinite(value[key]))) {
+      throw new Error(`Invalid or missing telemetry field: ${key}.`);
+    }
+  }
+  for (const key of ['DEFROST_REQUEST', 'FAULT_REQUEST', 'SENSOR_VALID', 'ALARM_ACTIVE']) {
+    if (typeof value[key] !== 'boolean') throw new Error(`Expected boolean ${key}.`);
+  }
+  if (!states.some(state => state === value.STATE)) throw new Error('Unknown STATE; map raw controller codes first.');
+  if (!qualities.some(quality => quality === value.transport_quality)) throw new Error('Unknown transport_quality.');
+  if (typeof value.sample_received_at !== 'string' ||
+      !/(Z|[+-]\d{2}:\d{2})$/.test(value.sample_received_at) ||
+      !Number.isFinite(Date.parse(value.sample_received_at))) throw new Error('Invalid timezone-aware sample timestamp.');
+  if (typeof value.APP_VERSION !== 'string' || !value.APP_VERSION.trim()) throw new Error('Missing APP_VERSION.');
+}
+
+export function parseSample(value: unknown): Sample {
+  assertSample(value);
+  return value;
+}
+
+function assertCriteria(value: unknown): asserts value is Criteria {
+  if (!isRecord(value)) throw new Error('Acceptance configuration must be an object.');
+  for (const key of ['id', 'baseline_id', 'controller_app_version', 'reference_id']) {
+    if (typeof value[key] !== 'string' || !value[key].trim()) throw new Error(`Missing configuration ${key}.`);
+  }
+  const numericKeys = [
+    'target_temperature_c', 'target_pressure_bar', 'temperature_tolerance_c', 'pressure_tolerance_bar',
+    'sh_tolerance_k', 'normal_sh_min_k', 'normal_sh_max_k', 'valve_min_pct', 'valve_max_pct',
+    'high_temperature_step_c', 'high_sh_increase_k', 'high_valve_increase_pct', 'baseline_hold_ms',
+    'setup_timeout_ms', 'response_timeout_ms', 'defrost_duration_ms', 'defrost_tolerance_ms',
+    'defrost_valve_pct', 'valve_tolerance_pct', 'recovery_hold_ms', 'max_sample_age_ms',
+  ];
+  for (const key of numericKeys) {
+    if (typeof value[key] !== 'number' || !Number.isFinite(value[key])) throw new Error(`Invalid configuration ${key}.`);
+    if (key !== 'target_temperature_c' && value[key] < 0) throw new Error(`${key} cannot be negative.`);
+  }
+  if (value.pressure_unit !== 'bar(a)') throw new Error('Only the shared bar(a) pressure contract is supported.');
+  if (!Array.isArray(value.reference_points) || value.reference_points.length < 2) throw new Error('Provide at least two independent pressure-temperature reference points.');
+  let previous = -Infinity;
+  for (const point of value.reference_points) {
+    if (!Array.isArray(point) || point.length !== 2 || point.some(v => typeof v !== 'number' || !Number.isFinite(v)) ||
+        point[0] <= previous || point[0] <= 0) throw new Error('Reference pressures must be positive, finite and strictly increasing.');
+    previous = point[0];
+  }
+  if (value.approval !== null && (!isRecord(value.approval) ||
+      typeof value.approval.approved_by !== 'string' || !value.approval.approved_by.trim() ||
+      typeof value.approval.approved_at !== 'string' || !Number.isFinite(Date.parse(value.approval.approved_at)))) {
+    throw new Error('Approval requires a named approver and date.');
+  }
+}
+
+export function parseCriteria(value: unknown): Criteria {
+  assertCriteria(value);
+  const config = value;
+  if (config.valve_min_pct >= config.valve_max_pct || config.valve_max_pct > 100 ||
+      config.defrost_valve_pct > 100 || config.normal_sh_min_k >= config.normal_sh_max_k ||
+      config.baseline_hold_ms <= 0 || config.max_sample_age_ms <= 0 ||
+      config.recovery_hold_ms <= 0 || config.response_timeout_ms <= 0 ||
+      config.setup_timeout_ms <= config.baseline_hold_ms || config.defrost_duration_ms <= config.defrost_tolerance_ms ||
+      config.high_temperature_step_c <= 0 || config.high_sh_increase_k <= 0 || config.high_valve_increase_pct <= 0) {
+    throw new Error('Configuration contains inconsistent limits or time windows.');
+  }
+  referenceTemperature(config, config.target_pressure_bar);
+  return structuredClone(config);
+}
+
+export function referenceTemperature(config: Criteria, pressure: number): number {
+  const points = config.reference_points;
+  const first = points[0];
+  const last = points.at(-1);
+  if (!first || !last || pressure < first[0] || pressure > last[0]) throw new Error('Pressure is outside the approved reference table; no extrapolation.');
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]!;
+    const b = points[i]!;
+    if (pressure <= b[0]) return a[1] + (pressure - a[0]) * (b[1] - a[1]) / (b[0] - a[0]);
+  }
+  throw new Error('No reference interval.');
+}
+
+export const DEMO_CRITERIA: Criteria = {
+  id: 'DEMO-ONLY-1', baseline_id: 'v0.2-review', approval: null,
+  controller_app_version: 'synthetic-demo-1', reference_id: 'SYNTHETIC linear table - NOT a refrigerant',
+  pressure_unit: 'bar(a)', reference_points: [[2, -10], [3, -5], [4, 0]],
+  target_temperature_c: 3, target_pressure_bar: 3, temperature_tolerance_c: 0.5,
+  pressure_tolerance_bar: 0.1, sh_tolerance_k: 0.5, normal_sh_min_k: 7, normal_sh_max_k: 9,
+  valve_min_pct: 10, valve_max_pct: 90, high_temperature_step_c: 3, high_sh_increase_k: 2.5,
+  high_valve_increase_pct: 10, baseline_hold_ms: 2000, setup_timeout_ms: 60000,
+  response_timeout_ms: 12000, defrost_duration_ms: 6000, defrost_tolerance_ms: 1500,
+  defrost_valve_pct: 0, valve_tolerance_pct: 1, recovery_hold_ms: 2000, max_sample_age_ms: 2000,
+};

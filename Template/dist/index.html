@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="./style.css">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Figtree:ital,wght@0,400..700;1,400..700&display=swap" rel="stylesheet">
+    <title>The Side Quest Adoption Center</title>
+  </head>
+  <body>
+    <header class="site-header wrap">
+      <a class="brand" href="./index.html" aria-label="Side Quest home"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3v34M3 20h34M8 8l24 24M8 32 32 8"/></svg><span>side quest<span class="brand-sub">ADOPTION CENTER</span></span></a>
+      <span class="header-note">Good ideas. Questionable timing.</span>
+      <a class="quest-link" href="#ideas">Your side quests <span id="adopted-count">0</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg></a>
+    </header>
+
+    <main class="wrap">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <span class="open-sign"><span aria-hidden="true">✳</span> Open for irresponsible decisions</span>
+          <h1 id="hero-title">Your next<br>little <span>distraction.</span></h1>
+          <p>Adopt an idea you have absolutely no time for.<br class="desktop-break"> Give it a home. Or at least a new GitHub repository.</p>
+          <a class="primary-button" href="#ideas">Meet the side quests <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg></a>
+          <span class="hero-footnote">No experience required. Free time not included.</span>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <svg class="hero-drawing" viewBox="0 0 400 350" fill="none">
+            <path d="M44 283c-35-42-3-148 74-190 87-47 200-6 222 64 30 98-97 173-189 149" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 7"/>
+            <path d="m57 86 7-17 7 17 17 7-17 7-7 17-7-17-17-7zM333 255l5-13 5 13 13 5-13 5-5 13-5-13-13-5z" fill="currentColor"/>
+            <g transform="rotate(-10 190 175)" stroke="currentColor" stroke-width="3" stroke-linejoin="round">
+              <path d="M100 109h160l28 31v126H100z" fill="oklch(0.98 0.015 100)"/>
+              <path d="M260 109v32h28"/>
+              <path d="m135 169-17 15 17 15m91-30 17 15-17 15m-38-35-13 40" stroke-linecap="round"/>
+              <path d="M151 223q30 30 60 0" stroke-linecap="round"/>
+              <path d="m119 266-9 27m140-27 12 27M100 209l-30 11m218-11 28-15" stroke-linecap="round"/>
+            </g>
+            <g transform="rotate(12 280 94)"><rect x="232" y="62" width="102" height="51" rx="25" fill="oklch(0.78 0.12 295)" stroke="currentColor" stroke-width="2"/><path d="M251 86c-6-10 8-15 12-5 6-10 19-4 12 5l-12 11z" fill="currentColor"/><text x="279" y="92" fill="currentColor" font-family="Figtree, sans-serif" font-size="15" font-weight="700">adopt me</text></g>
+            <path d="m299 35 5 15m14-9-8 12m22 6-17 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span class="art-caption">a small idea with big “what if” energy</span>
+        </div>
+      </section>
+
+      <section class="ideas-section" id="ideas" aria-labelledby="ideas-title">
+        <div class="section-heading"><div><h2 id="ideas-title">Looking for a good home.</h2><p>Six perfectly good ways to avoid your actual to-do list.</p></div><span class="availability" id="availability">6 ideas, zero obligations</span></div>
+        <div class="board-toolbar"><div class="filters" role="group" aria-label="Filter ideas"><button type="button" data-filter="all" aria-pressed="true">All side quests <span>6</span></button><button type="button" data-filter="adopted" aria-pressed="false">My adopted ideas <span id="filter-count">0</span></button></div><span class="tiny-note">Made with ambition. Not a business plan.</span></div>
+        <div class="ideas-grid" id="ideas-grid"></div>
+        <p class="empty-state" id="empty-state" hidden>No side quests yet. Find an idea that speaks to your wildly optimistic schedule.</p>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </section>
+      <aside class="closing-note"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S3 14 3 8a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6-9 12-9 12Z"/></svg><p>Remember: adopting an idea is not a legally binding commitment to finish it.</p><span>We checked. Sort of.</span></aside>
+    </main>
+    <footer class="wrap"><span>© 2026 Side Quest Adoption Center</span><span>Every abandoned project started with a little excitement.</span><span>A very unserious demo.</span></footer>
+    <script src="./script.js"></script>
+  </body>
+</html>

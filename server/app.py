@@ -248,7 +248,7 @@ class Handler(BaseHTTPRequestHandler):
             self.respond(404, {"error": "Build the UI with npm run build; requested asset not found."})
             return
         mime = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
-                ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml"}.get(path.suffix, "application/octet-stream")
+                ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}.get(path.suffix, "application/octet-stream")
         body = path.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", mime)

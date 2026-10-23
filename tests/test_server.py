@@ -185,6 +185,13 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.request("/../acceptance.local.json")[0], 404)
         self.assertEqual(self.request("/api/not-a-route")[0], 404)
 
+    def test_mascot_images_are_served_as_png(self):
+        (self.server.dist / "danffy").mkdir()
+        (self.server.dist / "danffy" / "pose.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        status, _, headers = self.request("/danffy/pose.png")
+        self.assertEqual(status, 200)
+        self.assertEqual(headers["Content-Type"], "image/png")
+
 
 if __name__ == "__main__":
     unittest.main()

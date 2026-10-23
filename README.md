@@ -47,7 +47,7 @@ Live mode stays locked until three things exist:
    tolerances, and fill in `approval` (name and date).
 3. **Hardware approved for power-up** (open points A1-A4 in the baseline).
 
-Ask teammates to fill in [the data request form](docs_Cool-Bench/COOL_BENCH_Data_Request_Manish.docx).
+Ask teammates to fill in the data request form (`COOL_BENCH_Data_Request_Manish.docx`, kept outside the repo).
 
 **Alsmart Design:** Gustavo and JP use it for the controller calculations and
 states, with Sandra coordinating integration. Marks uses the exposed variables

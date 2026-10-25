@@ -72,11 +72,12 @@ app.innerHTML = `
             <label data-guide-target="mode">Data source<select id="mode"><option value="MOCK">Mock practice</option><option value="LIVE">Live controller</option></select></label>
           </div>
           <ol id="steps" class="steps" aria-label="Workflow stages"></ol>
-          <div id="instruction-box" class="instruction-box"><div id="guide-art">${mascot('ready')}</div><div class="instruction-copy" aria-live="polite" aria-atomic="true"><span id="step-caption" class="eyebrow">BEFORE YOU START</span><h3 id="guide-headline">Ready for T01?</h3><p id="guide-text"></p><div id="guidance-row" class="guidance-row" data-mood="action"><p id="guidance-cue" class="guidance-cue" role="status"></p><button id="show-action" class="guide-button" type="button" hidden>Find control <span aria-hidden="true">&#8599;</span></button></div><details id="error" class="error-details" role="alert" hidden><summary>Technical details</summary><p id="error-detail"></p></details></div></div>
+          <div id="instruction-box" class="instruction-box"><div id="guide-art">${mascot('ready')}</div><div class="instruction-copy" aria-live="polite" aria-atomic="true"><span id="step-caption" class="eyebrow">BEFORE YOU START</span><h3 id="guide-headline">Ready for T01?</h3><p id="guide-text"></p><div id="guidance-row" class="guidance-row" data-mood="action"><p class="guidance-speech"><strong>Danffy:</strong> <span id="guidance-cue" class="guidance-cue" role="status"></span></p><button id="show-action" class="guide-button" type="button" hidden>Find control <span aria-hidden="true">&#8599;</span></button></div><details id="error" class="error-details" role="alert" hidden><summary>Technical details</summary><p id="error-detail"></p></details></div></div>
           <div class="run-actions"><button id="start" data-guide-target="start" class="primary-button" type="button">Start T01</button><button id="cancel" class="secondary-button" type="button" hidden>Cancel run</button><button id="retry-save" data-guide-target="save" class="secondary-button" type="button" hidden>Retry save</button></div>
           <p id="persistence" class="fine-print" role="status">No run started. Evidence is stored locally.</p>
           <div id="result" data-guide-target="result" class="result" hidden></div>
         </div>
+        <div id="resize-workflow-controls" class="workbench-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize instructions and controls panels" aria-valuemin="300" aria-valuemax="600" aria-valuenow="400" title="Drag to resize panels; use arrow keys to adjust"></div>
         <aside class="panel controls-panel" aria-labelledby="controls-title">
           <div class="panel-heading"><h3 id="controls-title">Virtual controls</h3><span id="quality" class="pill mock">MOCK</span></div>
           <p id="control-note" class="control-note">Practice only: sliders change these pretend readings, not real equipment.</p>
@@ -93,8 +94,9 @@ app.innerHTML = `
             <button id="open-simulations" class="simulations-button" type="button" aria-controls="simulation-panel" aria-expanded="false"><span>Optional problem simulations</span><span aria-hidden="true">&#8599;</span></button>
           </fieldset>
         </aside>
+        <div id="resize-controls-simulations" class="workbench-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize controls and simulations panels" aria-valuemin="300" aria-valuemax="600" aria-valuenow="400" title="Drag to resize panels; use arrow keys to adjust" hidden></div>
         <aside id="simulation-panel" class="panel simulation-panel" aria-labelledby="simulation-title" hidden>
-          <div class="simulation-heading"><div><span class="eyebrow">OPTIONAL / MOCK ONLY</span><h3 id="simulation-title">Problem simulations</h3></div><button id="close-simulations" class="simulation-close" type="button" aria-label="Close problem simulations">&times;</button></div>
+          <div class="simulation-heading"><div><span class="eyebrow">OPTIONAL / MOCK ONLY</span><h3 id="simulation-title">Problem simulations</h3></div><button id="close-simulations" class="simulation-close" type="button" aria-label="Close problem simulations"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
           <p class="simulation-description">These switches create a practice failure. Turn them off when you are done, or close this card with the X.</p>
           <fieldset id="simulation-controls" class="simulation-list">
             <legend class="sr-only">Choose a problem to simulate</legend>
@@ -124,10 +126,113 @@ element('close-help').onclick = () => element<HTMLDialogElement>('help-dialog').
 const simulationPanel = element<HTMLElement>('simulation-panel');
 const workspace = element<HTMLElement>('workbench').querySelector<HTMLElement>('.workspace')!;
 const openSimulations = element<HTMLButtonElement>('open-simulations');
+const resizePairs = [
+  { id: 'resize-workflow-controls', left: '.workflow-panel', right: '.controls-panel', leftVar: '--workflow-width', rightVar: '--controls-width', minLeft: 300, minRight: 300 },
+  { id: 'resize-controls-simulations', left: '.controls-panel', right: '.simulation-panel', leftVar: '--controls-width', rightVar: '--simulation-width', minLeft: 300, minRight: 240 },
+];
+function resizeMode(): 'wide' | 'compact' | 'stacked' {
+  if (window.matchMedia('(min-width: 1001px)').matches) return 'wide';
+  return window.matchMedia('(min-width: 761px)').matches ? 'compact' : 'stacked';
+}
+let currentResizeMode = resizeMode();
+window.addEventListener('resize', () => {
+  const nextMode = resizeMode();
+  if (nextMode !== currentResizeMode) {
+    currentResizeMode = nextMode;
+    for (const property of ['--workflow-width', '--controls-width', '--simulation-width']) {
+      workspace.style.removeProperty(property);
+    }
+  }
+  if (nextMode !== 'stacked') updateResizeValues(0);
+  if (nextMode === 'wide' && !simulationPanel.hidden) updateResizeValues(1);
+});
+function resizePanels(pairIndex: number, delta: number): void {
+  const pair = resizePairs[pairIndex]!;
+  const left = workspace.querySelector<HTMLElement>(pair.left)!;
+  const right = workspace.querySelector<HTMLElement>(pair.right)!;
+  const total = left.getBoundingClientRect().width + right.getBoundingClientRect().width;
+  const min = pair.minLeft;
+  const max = Math.max(min, total - pair.minRight);
+  const nextLeft = Math.min(max, Math.max(min, left.getBoundingClientRect().width + delta));
+  const nextRight = total - nextLeft;
+  workspace.style.setProperty(pair.leftVar, `${nextLeft}px`);
+  workspace.style.setProperty(pair.rightVar, `${nextRight}px`);
+  updateResizeValues(pairIndex);
+}
+function updateResizeValues(pairIndex: number): void {
+  const pair = resizePairs[pairIndex]!;
+  const left = workspace.querySelector<HTMLElement>(pair.left)!;
+  const right = workspace.querySelector<HTMLElement>(pair.right)!;
+  const handle = element<HTMLElement>(pair.id);
+  const leftWidth = left.getBoundingClientRect().width;
+  const total = leftWidth + right.getBoundingClientRect().width;
+  handle.setAttribute('aria-valuemin', String(pair.minLeft));
+  handle.setAttribute('aria-valuemax', String(Math.round(total - pair.minRight)));
+  handle.setAttribute('aria-valuenow', String(Math.round(leftWidth)));
+}
+resizePairs.forEach((pair, pairIndex) => {
+  const handle = element<HTMLElement>(pair.id);
+  let lastX = 0;
+  handle.onpointerdown = event => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    lastX = event.clientX;
+    workspace.dataset.resizing = 'true';
+    handle.setPointerCapture(event.pointerId);
+  };
+  handle.onpointermove = event => {
+    if (!handle.hasPointerCapture(event.pointerId)) return;
+    resizePanels(pairIndex, event.clientX - lastX);
+    lastX = event.clientX;
+  };
+  const finishResize = () => { delete workspace.dataset.resizing; };
+  handle.onpointerup = finishResize;
+  handle.onpointercancel = finishResize;
+  handle.onkeydown = event => {
+    const step = event.shiftKey ? 48 : 16;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      resizePanels(pairIndex, event.key === 'ArrowRight' ? step : -step);
+    } else if (event.key === 'Home' || event.key === 'End') {
+      event.preventDefault();
+      const left = workspace.querySelector<HTMLElement>(pair.left)!;
+      const right = workspace.querySelector<HTMLElement>(pair.right)!;
+      const current = left.getBoundingClientRect().width;
+      const max = current + right.getBoundingClientRect().width - pair.minRight;
+      resizePanels(pairIndex, (event.key === 'Home' ? pair.minLeft : max) - current);
+    }
+  };
+});
+if (resizeMode() !== 'stacked') updateResizeValues(0);
 function setSimulationPanelOpen(open: boolean, restoreFocus = false): void {
+  const workflowPanel = workspace.querySelector<HTMLElement>('.workflow-panel')!;
+  const controlsPanel = workspace.querySelector<HTMLElement>('.controls-panel')!;
+  const workflowWidth = workflowPanel.getBoundingClientRect().width;
+  const controlsWidth = controlsPanel.getBoundingClientRect().width;
   simulationPanel.hidden = !open;
+  element('resize-controls-simulations').hidden = !open;
   openSimulations.setAttribute('aria-expanded', String(open));
   workspace.dataset.simulationsOpen = String(open);
+  if (window.matchMedia('(min-width: 1001px)').matches) {
+    const gap = 12;
+    if (open) {
+      const panelSpace = workspace.clientWidth - gap * 4;
+      const simulationWidth = Math.min(360, Math.max(240, panelSpace * 0.28));
+      const pairSpace = panelSpace - simulationWidth;
+      const workflowShare = workflowWidth / (workflowWidth + controlsWidth);
+      workspace.style.setProperty('--workflow-width', `${pairSpace * workflowShare}px`);
+      workspace.style.setProperty('--controls-width', `${pairSpace * (1 - workflowShare)}px`);
+      workspace.style.setProperty('--simulation-width', `${simulationWidth}px`);
+    } else {
+      const panelSpace = workspace.clientWidth - gap;
+      const workflowShare = workflowWidth / (workflowWidth + controlsWidth);
+      workspace.style.setProperty('--workflow-width', `${panelSpace * workflowShare}px`);
+      workspace.style.setProperty('--controls-width', `${panelSpace * (1 - workflowShare)}px`);
+      workspace.style.removeProperty('--simulation-width');
+    }
+  }
+  if (resizeMode() !== 'stacked') updateResizeValues(0);
+  if (resizeMode() === 'wide' && open) updateResizeValues(1);
   if (!open && restoreFocus) openSimulations.focus();
 }
 openSimulations.onclick = () => setSimulationPanelOpen(true);
@@ -235,7 +340,9 @@ function renderWorkflow(): void {
   else if (stage === 'RECOVERY') index = 3;
   const steps = labels.map((label, i) => `<li ${i === index ? 'aria-current="step"' : ''} class="${i < index ? 'done' : ''}"><span>${i < index ? '&#10003;' : i + 1}</span>${label}</li>`).join('');
   setHtml('steps', steps);
-  setText('step-caption', workflow ? workflow.stage === 'COMPLETE' ? 'YOUR RESULT' : `DANFFY / ${workflow.stage}` : 'DANFFY / BEFORE YOU START');
+  const caption = workflow ? workflow.stage === 'COMPLETE' ? 'YOUR RESULT' : `DANFFY / ${workflow.stage}` : 'DANFFY / BEFORE YOU START';
+  setText('step-caption', caption);
+  element('step-caption').dataset.danffy = String(caption.startsWith('DANFFY'));
   setText('criteria-summary', `Baseline hold ${config.baseline_hold_ms / 1000} s; temperature tolerance +/- ${config.temperature_tolerance_c} C; pressure +/- ${config.pressure_tolerance_bar} bar; SH reference +/- ${config.sh_tolerance_k} K.`);
   element<HTMLButtonElement>('start').disabled = active || busy || !healthy || saveFailed || awaitingFinalSave() || blockedByInterrupted() || invalidControl() !== null || !element<HTMLInputElement>('operator').value.trim() || (mode === 'LIVE' && !liveConfig);
   setText('start', workflow && !active ? `Run ${selected} again` : `Start ${selected}`);

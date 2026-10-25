@@ -38,7 +38,9 @@ error controls deliberately stop or fail a run; leave them off for normal tests.
 switches off.
 Optional practice problems open a card beside the workbench on wide screens and
 below the controls on smaller screens. Switch a problem off when finished, then
-use the card's X to close it.
+use the card's close button to dismiss it. On desktop, drag the dividers between
+workbench panels to resize them within their minimum widths; keyboard users can
+focus a divider and use the arrow keys, Home, or End.
 Green **Observing** means hold the inputs steady.
 Danffy holds the instrument for the step. Errors give a recovery action, with
 technical details kept below. **Help** explains unfamiliar terms.

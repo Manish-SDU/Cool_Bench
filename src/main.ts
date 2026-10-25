@@ -49,7 +49,6 @@ app.innerHTML = `
     </section>
 
     <div id="notice" class="notice" role="status">Connecting to the local evidence service...</div>
-    <div id="error" class="error-banner" role="alert" hidden><div class="error-mascot">${mascot('repair')}</div><div class="error-copy"><strong id="error-title">Something needs attention.</strong><p id="error-action">Try the action again.</p><details><summary>Technical details</summary><p id="error-detail"></p></details></div></div>
     <button id="reconnect" data-guide-target="connection" class="secondary-button" type="button" hidden>Reconnect service</button>
 
     <section id="scenarios" class="section" aria-labelledby="tests-title">
@@ -73,7 +72,7 @@ app.innerHTML = `
             <label data-guide-target="mode">Data source<select id="mode"><option value="MOCK">Mock practice</option><option value="LIVE">Live controller</option></select></label>
           </div>
           <ol id="steps" class="steps" aria-label="Workflow stages"></ol>
-          <div id="instruction-box" class="instruction-box"><div id="guide-art">${mascot('ready')}</div><div class="instruction-copy" aria-live="polite" aria-atomic="true"><span id="step-caption" class="eyebrow">BEFORE YOU START</span><h3 id="guide-headline">Ready for T01?</h3><p id="guide-text"></p></div></div>
+          <div id="instruction-box" class="instruction-box"><div id="guide-art">${mascot('ready')}</div><div class="instruction-copy" aria-live="polite" aria-atomic="true"><span id="step-caption" class="eyebrow">BEFORE YOU START</span><h3 id="guide-headline">Ready for T01?</h3><p id="guide-text"></p><details id="error" class="error-details" role="alert" hidden><summary>Technical details</summary><p id="error-detail"></p></details></div></div>
           <div id="guidance-row" class="guidance-row" data-mood="action"><div class="guidance-message"><strong class="guide-speaker">Danffy</strong><p id="guidance-cue" class="guidance-cue" role="status"></p></div><button id="show-action" class="guide-button" type="button" hidden>Find control <span aria-hidden="true">&#8599;</span></button></div>
           <div class="run-actions"><button id="start" data-guide-target="start" class="primary-button" type="button">Start T01</button><button id="cancel" class="secondary-button" type="button" hidden>Cancel run</button><button id="retry-save" data-guide-target="save" class="secondary-button" type="button" hidden>Retry save</button></div>
           <p id="persistence" class="fine-print" role="status">No run started. Evidence is stored locally.</p>
@@ -92,7 +91,7 @@ app.innerHTML = `
             <div class="range-ends"><span>2 bar(a)</span><span>4 bar(a)</span></div><p id="pressure-hint" class="action-hint" hidden></p><p id="pressure-error" class="value-error" role="status" hidden></p></div>
             <label id="defrost-control" class="switch-row" data-guide-target="defrost" hidden><span>Defrost request<small id="defrost-hint">Only for T03. Switch on when prompted and keep on until the test ends.</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
             <button id="reset-inputs" data-guide-target="reset" class="secondary-button reset-button" type="button">Reset all practice controls</button>
-            <details class="simulation-details"><summary>Optional problem simulations</summary><div class="simulation-popover"><p class="advanced-note">Each switch simulates a different problem and stops a running test. Leave all off for normal practice.</p><label class="switch-row" data-guide-target="fault"><span>Controller fault<small id="fault-hint">Simulate a fault or alarm; the test ends with FAIL.</small></span><input id="fault" type="checkbox" role="switch" aria-describedby="fault-hint"></label><label class="switch-row"><span>Lost readings<small id="disconnect-hint">Simulate a connection loss; the test ends with ERROR.</small></span><input id="disconnect" type="checkbox" role="switch" aria-describedby="disconnect-hint"></label><label class="switch-row"><span>Stale readings<small id="freeze-hint">Stop timestamp updates; the test ends with ERROR.</small></span><input id="freeze" type="checkbox" role="switch" aria-describedby="freeze-hint"></label></div></details>
+            <button id="open-simulations" class="simulations-button" type="button" aria-haspopup="dialog" aria-controls="simulation-dialog" aria-expanded="false"><span>Optional problem simulations</span><span aria-hidden="true">&#8599;</span></button>
           </fieldset>
         </aside>
       </div>
@@ -107,12 +106,30 @@ app.innerHTML = `
     <footer class="site-footer">Read-only controller connection. Mock results are practice, not live acceptance.</footer>
     </div>
   </main>
+  <dialog id="simulation-dialog" class="simulation-dialog" aria-labelledby="simulation-title" aria-describedby="simulation-description">
+    <div class="simulation-heading"><div><span class="eyebrow">MOCK PRACTICE</span><h2 id="simulation-title">Problem simulations</h2></div><button id="close-simulations" class="secondary-button" type="button">Done</button></div>
+    <p id="simulation-description" class="simulation-description">These switches deliberately stop a test. Leave them off for normal practice.</p>
+    <fieldset id="simulation-controls" class="simulation-list">
+      <legend class="sr-only">Choose a problem to simulate</legend>
+      <label class="switch-row" data-guide-target="fault"><span>Controller fault<small id="fault-hint">Simulate a fault or alarm; the test ends with FAIL.</small></span><input id="fault" type="checkbox" role="switch" aria-describedby="fault-hint"></label>
+      <label class="switch-row"><span>Lost readings<small id="disconnect-hint">Simulate a connection loss; the test ends with ERROR.</small></span><input id="disconnect" type="checkbox" role="switch" aria-describedby="disconnect-hint"></label>
+      <label class="switch-row"><span>Stale readings<small id="freeze-hint">Stop timestamp updates; the test ends with ERROR.</small></span><input id="freeze" type="checkbox" role="switch" aria-describedby="freeze-hint"></label>
+    </fieldset>
+  </dialog>
   <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">A little help.</h2><button id="close-help" class="secondary-button" type="button" autofocus>Done</button></div><p class="dialog-intro">Follow the instruction, then the highlighted control. Optional technical limits are below.</p>${topics.map(t => `<details class="help-topic"><summary>${t.question}</summary><p>${t.answer}</p></details>`).join('')}<details class="help-topic"><summary>Technical test limits (optional)</summary><p id="criteria-summary"></p><div id="config-summary"></div></details></dialog>
   <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description"><h2 id="delete-title">Delete mock runs?</h2><p id="delete-description"></p><p class="fine-print">This cannot be undone. Live and running tests stay safe.</p><p id="delete-error" class="dialog-error" role="alert" hidden></p><div class="dialog-actions"><button id="backup-selection" class="text-button" type="button">Download backup</button><button id="cancel-delete" class="secondary-button" type="button" autofocus>Keep runs</button><button id="confirm-delete" class="primary-button" type="button">Delete mock runs</button></div></dialog>
 `;
 
 element('open-help').onclick = () => element<HTMLDialogElement>('help-dialog').showModal();
 element('close-help').onclick = () => element<HTMLDialogElement>('help-dialog').close();
+const simulationDialog = element<HTMLDialogElement>('simulation-dialog');
+const openSimulations = element<HTMLButtonElement>('open-simulations');
+openSimulations.onclick = () => {
+  simulationDialog.showModal();
+  openSimulations.setAttribute('aria-expanded', 'true');
+};
+element('close-simulations').onclick = () => simulationDialog.close();
+simulationDialog.onclose = () => openSimulations.setAttribute('aria-expanded', 'false');
 function markNavigation(): void {
   document.querySelectorAll<HTMLAnchorElement>('.topnav a').forEach(link => {
     if (link.hash === (location.hash || '#scenarios')) link.setAttribute('aria-current', 'location');
@@ -147,13 +164,13 @@ function errorMessage(error: unknown): string {
 }
 function showError(error: unknown): void {
   const detail = errorMessage(error);
-  setText('error-title', saveFailed ? 'Result not saved.' : !healthy ? 'Local service unavailable.' : 'Action could not finish.');
-  setText('error-action', saveFailed
-    ? 'Keep this page open. Download JSON below, then retry saving.'
-    : !healthy ? 'Start the local server with npm start, then choose Reconnect service.'
-      : 'Check the details below, then try again.');
   setText('error-detail', detail);
   element('error').hidden = false;
+}
+function clearError(): void {
+  const details = element<HTMLDetailsElement>('error');
+  details.hidden = true;
+  details.open = false;
 }
 async function api<T>(path: string, value?: unknown): Promise<T> {
   const response = await fetch(path, {
@@ -340,7 +357,8 @@ function renderHighlights(): void {
   const actionIsAlreadyVisible = targets.includes('operator') || targets.includes('start');
   element('show-action').hidden = targets.length === 0 || actionIsAlreadyVisible;
   if (targets.includes('fault')) {
-    element('fault').closest<HTMLDetailsElement>('details')!.open = true;
+    if (!simulationDialog.open) simulationDialog.showModal();
+    openSimulations.setAttribute('aria-expanded', 'true');
   }
 }
 
@@ -403,6 +421,7 @@ function renderConfig(): void {
     : liveConfig ? 'Use physical controls. This app only reads telemetry.' : 'Live mode needs an approved setup. Open Help for details.';
   element('notice').hidden = healthy && (mode === 'MOCK' || liveConfig !== null);
   element<HTMLFieldSetElement>('mock-controls').disabled = mode === 'LIVE';
+  element<HTMLFieldSetElement>('simulation-controls').disabled = mode === 'LIVE';
   element('controls-title').textContent = mode === 'MOCK' ? 'Virtual controls' : 'Physical controls';
   element('control-note').textContent = mode === 'MOCK'
     ? 'Practice only: sliders change these pretend readings, not real equipment.'
@@ -583,7 +602,7 @@ async function connect(): Promise<void> {
     healthy = true;
     config = mode === 'LIVE' && liveConfig ? liveConfig : structuredClone(DEMO_CRITERIA);
     await refreshHistory();
-    element('error').hidden = true;
+    clearError();
     renderConfig();
   } catch (error) {
     healthy = false;
@@ -600,7 +619,7 @@ async function start(): Promise<void> {
     workflow = new Workflow(selected, mode, element<HTMLInputElement>('operator').value, config, Date.now(), crypto.randomUUID());
     savedTerminalId = null;
     busy = true;
-    element('error').hidden = true;
+    clearError();
     renderWorkflow();
     await saveEvidence();
     await refreshHistory();
@@ -633,7 +652,7 @@ element('retry-save').onclick = () => {
   busy = true;
   renderWorkflow();
   void saveEvidence().then(refreshHistory).then(() => {
-    if (!saveFailed) element('error').hidden = true;
+    if (!saveFailed) clearError();
   }).catch(showError).finally(() => { busy = false; renderWorkflow(); });
 };
 element('reconnect').onclick = () => { void connect(); };
@@ -687,6 +706,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-scenario]').forEach(button =
 element<HTMLSelectElement>('mode').onchange = event => {
   mode = (event.target as HTMLSelectElement).value === 'LIVE' ? 'LIVE' : 'MOCK';
   if (mode === 'LIVE') {
+    if (simulationDialog.open) simulationDialog.close();
     for (const id of ['defrost', 'fault', 'disconnect', 'freeze']) {
       element<HTMLInputElement>(id).checked = false;
     }

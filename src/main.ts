@@ -72,8 +72,7 @@ app.innerHTML = `
             <label data-guide-target="mode">Data source<select id="mode"><option value="MOCK">Mock practice</option><option value="LIVE">Live controller</option></select></label>
           </div>
           <ol id="steps" class="steps" aria-label="Workflow stages"></ol>
-          <div id="instruction-box" class="instruction-box"><div id="guide-art">${mascot('ready')}</div><div class="instruction-copy" aria-live="polite" aria-atomic="true"><span id="step-caption" class="eyebrow">BEFORE YOU START</span><h3 id="guide-headline">Ready for T01?</h3><p id="guide-text"></p><details id="error" class="error-details" role="alert" hidden><summary>Technical details</summary><p id="error-detail"></p></details></div></div>
-          <div id="guidance-row" class="guidance-row" data-mood="action"><div class="guidance-message"><strong class="guide-speaker">Danffy</strong><p id="guidance-cue" class="guidance-cue" role="status"></p></div><button id="show-action" class="guide-button" type="button" hidden>Find control <span aria-hidden="true">&#8599;</span></button></div>
+          <div id="instruction-box" class="instruction-box"><div id="guide-art">${mascot('ready')}</div><div class="instruction-copy" aria-live="polite" aria-atomic="true"><span id="step-caption" class="eyebrow">BEFORE YOU START</span><h3 id="guide-headline">Ready for T01?</h3><p id="guide-text"></p><div id="guidance-row" class="guidance-row" data-mood="action"><p id="guidance-cue" class="guidance-cue" role="status"></p><button id="show-action" class="guide-button" type="button" hidden>Find control <span aria-hidden="true">&#8599;</span></button></div><details id="error" class="error-details" role="alert" hidden><summary>Technical details</summary><p id="error-detail"></p></details></div></div>
           <div class="run-actions"><button id="start" data-guide-target="start" class="primary-button" type="button">Start T01</button><button id="cancel" class="secondary-button" type="button" hidden>Cancel run</button><button id="retry-save" data-guide-target="save" class="secondary-button" type="button" hidden>Retry save</button></div>
           <p id="persistence" class="fine-print" role="status">No run started. Evidence is stored locally.</p>
           <div id="result" data-guide-target="result" class="result" hidden></div>
@@ -91,7 +90,17 @@ app.innerHTML = `
             <div class="range-ends"><span>2 bar(a)</span><span>4 bar(a)</span></div><p id="pressure-hint" class="action-hint" hidden></p><p id="pressure-error" class="value-error" role="status" hidden></p></div>
             <label id="defrost-control" class="switch-row" data-guide-target="defrost" hidden><span>Defrost request<small id="defrost-hint">Only for T03. Switch on when prompted and keep on until the test ends.</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
             <button id="reset-inputs" data-guide-target="reset" class="secondary-button reset-button" type="button">Reset all practice controls</button>
-            <button id="open-simulations" class="simulations-button" type="button" aria-haspopup="dialog" aria-controls="simulation-dialog" aria-expanded="false"><span>Optional problem simulations</span><span aria-hidden="true">&#8599;</span></button>
+            <button id="open-simulations" class="simulations-button" type="button" aria-controls="simulation-panel" aria-expanded="false"><span>Optional problem simulations</span><span aria-hidden="true">&#8599;</span></button>
+          </fieldset>
+        </aside>
+        <aside id="simulation-panel" class="panel simulation-panel" aria-labelledby="simulation-title" hidden>
+          <div class="simulation-heading"><div><span class="eyebrow">OPTIONAL / MOCK ONLY</span><h3 id="simulation-title">Problem simulations</h3></div><button id="close-simulations" class="simulation-close" type="button" aria-label="Close problem simulations">&times;</button></div>
+          <p class="simulation-description">These switches create a practice failure. Turn them off when you are done, or close this card with the X.</p>
+          <fieldset id="simulation-controls" class="simulation-list">
+            <legend class="sr-only">Choose a problem to simulate</legend>
+            <label class="switch-row" data-guide-target="fault"><span>Controller fault<small id="fault-hint">Simulate a fault or alarm; the test ends with FAIL.</small></span><input id="fault" type="checkbox" role="switch" aria-describedby="fault-hint"></label>
+            <label class="switch-row"><span>Lost readings<small id="disconnect-hint">Simulate a connection loss; the test ends with ERROR.</small></span><input id="disconnect" type="checkbox" role="switch" aria-describedby="disconnect-hint"></label>
+            <label class="switch-row"><span>Stale readings<small id="freeze-hint">Stop timestamp updates; the test ends with ERROR.</small></span><input id="freeze" type="checkbox" role="switch" aria-describedby="freeze-hint"></label>
           </fieldset>
         </aside>
       </div>
@@ -106,30 +115,23 @@ app.innerHTML = `
     <footer class="site-footer">Read-only controller connection. Mock results are practice, not live acceptance.</footer>
     </div>
   </main>
-  <dialog id="simulation-dialog" class="simulation-dialog" aria-labelledby="simulation-title" aria-describedby="simulation-description">
-    <div class="simulation-heading"><div><span class="eyebrow">MOCK PRACTICE</span><h2 id="simulation-title">Problem simulations</h2></div><button id="close-simulations" class="secondary-button" type="button">Done</button></div>
-    <p id="simulation-description" class="simulation-description">These switches deliberately stop a test. Leave them off for normal practice.</p>
-    <fieldset id="simulation-controls" class="simulation-list">
-      <legend class="sr-only">Choose a problem to simulate</legend>
-      <label class="switch-row" data-guide-target="fault"><span>Controller fault<small id="fault-hint">Simulate a fault or alarm; the test ends with FAIL.</small></span><input id="fault" type="checkbox" role="switch" aria-describedby="fault-hint"></label>
-      <label class="switch-row"><span>Lost readings<small id="disconnect-hint">Simulate a connection loss; the test ends with ERROR.</small></span><input id="disconnect" type="checkbox" role="switch" aria-describedby="disconnect-hint"></label>
-      <label class="switch-row"><span>Stale readings<small id="freeze-hint">Stop timestamp updates; the test ends with ERROR.</small></span><input id="freeze" type="checkbox" role="switch" aria-describedby="freeze-hint"></label>
-    </fieldset>
-  </dialog>
   <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">A little help.</h2><button id="close-help" class="secondary-button" type="button" autofocus>Done</button></div><p class="dialog-intro">Follow the instruction, then the highlighted control. Optional technical limits are below.</p>${topics.map(t => `<details class="help-topic"><summary>${t.question}</summary><p>${t.answer}</p></details>`).join('')}<details class="help-topic"><summary>Technical test limits (optional)</summary><p id="criteria-summary"></p><div id="config-summary"></div></details></dialog>
   <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description"><h2 id="delete-title">Delete mock runs?</h2><p id="delete-description"></p><p class="fine-print">This cannot be undone. Live and running tests stay safe.</p><p id="delete-error" class="dialog-error" role="alert" hidden></p><div class="dialog-actions"><button id="backup-selection" class="text-button" type="button">Download backup</button><button id="cancel-delete" class="secondary-button" type="button" autofocus>Keep runs</button><button id="confirm-delete" class="primary-button" type="button">Delete mock runs</button></div></dialog>
 `;
 
 element('open-help').onclick = () => element<HTMLDialogElement>('help-dialog').showModal();
 element('close-help').onclick = () => element<HTMLDialogElement>('help-dialog').close();
-const simulationDialog = element<HTMLDialogElement>('simulation-dialog');
+const simulationPanel = element<HTMLElement>('simulation-panel');
+const workspace = element<HTMLElement>('workbench').querySelector<HTMLElement>('.workspace')!;
 const openSimulations = element<HTMLButtonElement>('open-simulations');
-openSimulations.onclick = () => {
-  simulationDialog.showModal();
-  openSimulations.setAttribute('aria-expanded', 'true');
-};
-element('close-simulations').onclick = () => simulationDialog.close();
-simulationDialog.onclose = () => openSimulations.setAttribute('aria-expanded', 'false');
+function setSimulationPanelOpen(open: boolean, restoreFocus = false): void {
+  simulationPanel.hidden = !open;
+  openSimulations.setAttribute('aria-expanded', String(open));
+  workspace.dataset.simulationsOpen = String(open);
+  if (!open && restoreFocus) openSimulations.focus();
+}
+openSimulations.onclick = () => setSimulationPanelOpen(true);
+element('close-simulations').onclick = () => setSimulationPanelOpen(false, true);
 function markNavigation(): void {
   document.querySelectorAll<HTMLAnchorElement>('.topnav a').forEach(link => {
     if (link.hash === (location.hash || '#scenarios')) link.setAttribute('aria-current', 'location');
@@ -348,6 +350,7 @@ function renderHighlights(): void {
     ? workflow?.stage === 'BASELINE' ? 'BASELINE / Switch off to continue' : 'YOUR TURN / Switch on and hold through recovery'
     : 'Hold through T03 recovery');
   setText('guidance-cue', cue);
+  element('guidance-row').hidden = targets.includes('operator') && cue === 'First, add your name';
   element('guidance-cue').dataset.state = observing ? 'observing' : 'action';
   const attention = saveFailed || !healthy || blockedByInterrupted() || invalidControl() !== null
     || (mode === 'LIVE' && !liveConfig) || workflow?.run.status === 'ERROR' || workflow?.run.status === 'FAIL';
@@ -357,8 +360,7 @@ function renderHighlights(): void {
   const actionIsAlreadyVisible = targets.includes('operator') || targets.includes('start');
   element('show-action').hidden = targets.length === 0 || actionIsAlreadyVisible;
   if (targets.includes('fault')) {
-    if (!simulationDialog.open) simulationDialog.showModal();
-    openSimulations.setAttribute('aria-expanded', 'true');
+    if (simulationPanel.hidden) setSimulationPanelOpen(true);
   }
 }
 
@@ -403,7 +405,12 @@ function guidance(): [Scene, string, string] {
 }
 
 function renderGuide(): void {
-  const [scene, headline, text] = guidance();
+  const [scene, defaultHeadline, defaultText] = guidance();
+  const needsName = !workflow && !element<HTMLInputElement>('operator').value.trim()
+    && healthy && !saveFailed && !blockedByInterrupted() && invalidControl() === null
+    && (mode !== 'LIVE' || liveConfig !== null);
+  const headline = needsName ? 'First, add your name.' : defaultHeadline;
+  const text = needsName ? 'Then choose a test and press Start. I’ll guide you through the steps.' : defaultText;
   element('instruction-box').dataset.tone = saveFailed || !healthy || blockedByInterrupted() || workflow?.run.status === 'ERROR' || workflow?.run.status === 'FAIL'
     ? 'attention' : workflow?.run.status === 'PASS' ? 'success' : running() ? 'active' : 'ready';
   setHtml('guide-art', mascot(scene));
@@ -706,7 +713,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-scenario]').forEach(button =
 element<HTMLSelectElement>('mode').onchange = event => {
   mode = (event.target as HTMLSelectElement).value === 'LIVE' ? 'LIVE' : 'MOCK';
   if (mode === 'LIVE') {
-    if (simulationDialog.open) simulationDialog.close();
+    setSimulationPanelOpen(false);
     for (const id of ['defrost', 'fault', 'disconnect', 'freeze']) {
       element<HTMLInputElement>(id).checked = false;
     }

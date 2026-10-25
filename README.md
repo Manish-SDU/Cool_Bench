@@ -36,6 +36,9 @@ prompts you to turn it on, then leave it on until the test ends. Optional practi
 error controls deliberately stop or fail a run; leave them off for normal tests.
 **Reset all practice controls** restores the default slider values and turns all
 switches off.
+Optional practice problems open a card beside the workbench on wide screens and
+below the controls on smaller screens. Switch a problem off when finished, then
+use the card's X to close it.
 Green **Observing** means hold the inputs steady.
 Danffy holds the instrument for the step. Errors give a recovery action, with
 technical details kept below. **Help** explains unfamiliar terms.

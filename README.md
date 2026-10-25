@@ -42,9 +42,9 @@ technical details kept below. **Help** explains unfamiliar terms.
 The optional **Technical test limits** section in Help contains the demonstration
 criteria and controller setup details; these are reference information, not approved
 acceptance limits.
-The selected test card expands gently on larger screens. The small status character
-points its gaze toward the action button on hover, listens during observation,
-and smiles on a pass. Text always explains the state too.
+The selected test card expands gently on larger screens. Danffy provides concise
+status guidance; navigation buttons appear only when they help locate a control.
+Service errors include a small repair pose and a plain-language next step.
 Danffy's original arm and glove stay intact; his board shows the instrument for
 the step. His gauge needle responds on hover and checklist ticks appear on a pass.
 Motion respects your system's reduced-motion setting.

@@ -49,7 +49,7 @@ app.innerHTML = `
     </section>
 
     <div id="notice" class="notice" role="status">Connecting to the local evidence service...</div>
-    <div id="error" class="error-banner" role="alert" hidden><div class="error-icon" aria-hidden="true">!</div><div><strong id="error-title">Something needs attention.</strong><p id="error-action">Try the action again.</p><details><summary>Technical details</summary><p id="error-detail"></p></details></div></div>
+    <div id="error" class="error-banner" role="alert" hidden><div class="error-mascot">${mascot('repair')}</div><div class="error-copy"><strong id="error-title">Something needs attention.</strong><p id="error-action">Try the action again.</p><details><summary>Technical details</summary><p id="error-detail"></p></details></div></div>
     <button id="reconnect" data-guide-target="connection" class="secondary-button" type="button" hidden>Reconnect service</button>
 
     <section id="scenarios" class="section" aria-labelledby="tests-title">
@@ -74,7 +74,7 @@ app.innerHTML = `
           </div>
           <ol id="steps" class="steps" aria-label="Workflow stages"></ol>
           <div id="instruction-box" class="instruction-box"><div id="guide-art">${mascot('ready')}</div><div class="instruction-copy" aria-live="polite" aria-atomic="true"><span id="step-caption" class="eyebrow">BEFORE YOU START</span><h3 id="guide-headline">Ready for T01?</h3><p id="guide-text"></p></div></div>
-          <div id="guidance-row" class="guidance-row" data-mood="action"><div class="guidance-message"><span class="signal-character" aria-hidden="true"><span class="signal-eyes"></span><span class="signal-mouth"></span></span><p id="guidance-cue" class="guidance-cue" role="status"></p></div><button id="show-action" class="guide-button" type="button" hidden>Find control <span aria-hidden="true">&#8599;</span></button></div>
+          <div id="guidance-row" class="guidance-row" data-mood="action"><div class="guidance-message"><strong class="guide-speaker">Danffy</strong><p id="guidance-cue" class="guidance-cue" role="status"></p></div><button id="show-action" class="guide-button" type="button" hidden>Find control <span aria-hidden="true">&#8599;</span></button></div>
           <div class="run-actions"><button id="start" data-guide-target="start" class="primary-button" type="button">Start T01</button><button id="cancel" class="secondary-button" type="button" hidden>Cancel run</button><button id="retry-save" data-guide-target="save" class="secondary-button" type="button" hidden>Retry save</button></div>
           <p id="persistence" class="fine-print" role="status">No run started. Evidence is stored locally.</p>
           <div id="result" data-guide-target="result" class="result" hidden></div>
@@ -289,7 +289,6 @@ function renderHighlights(): void {
       const named = element<HTMLInputElement>('operator').value.trim().length > 0;
       targets = [named ? 'start' : 'operator'];
       cue = named ? 'All set. Start when ready.' : 'First, add your name';
-      action = named ? 'Go to start' : 'Add name';
     } else if (mode === 'LIVE') {
       targets = ['values'];
       cue = 'Use the physical bench controls';
@@ -338,7 +337,8 @@ function renderHighlights(): void {
   element('guidance-row').dataset.mood = attention ? 'attention' : workflow?.run.status === 'PASS'
     ? 'success' : observing ? running() ? 'watching' : 'ready' : 'action';
   setHtml('show-action', `${escape(action)} <span aria-hidden="true">&#8599;</span>`);
-  element('show-action').hidden = targets.length === 0;
+  const actionIsAlreadyVisible = targets.includes('operator') || targets.includes('start');
+  element('show-action').hidden = targets.length === 0 || actionIsAlreadyVisible;
   if (targets.includes('fault')) {
     element('fault').closest<HTMLDetailsElement>('details')!.open = true;
   }

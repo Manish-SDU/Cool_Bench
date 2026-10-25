@@ -49,8 +49,8 @@ Live mode remains locked until all of the following are ready:
 
 The team is still completing the
 [data request form in Google Drive](https://docs.google.com/document/d/1diUMFZsKn1pXNeGw50k8a-ku4hF0WA6f/edit).
-Once it is filled in, I can review the requirements and continue preparing the
-approved live-mode configuration.
+Once it is filled in, the three of us on the software team can review the
+requirements and continue preparing the approved live-mode configuration.
 
 Do not use live mode until the limits and hardware have been approved.
 

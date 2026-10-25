@@ -64,9 +64,9 @@ npm run build
 
 ## Project files
 
-- `src/` — TypeScript application and styles
-- `server/` — local service for runs and telemetry
-- `adapter/` — controller adapter
-- `config/` — acceptance-limit configuration
-- `public/` — local images used by the app
-- `dist/` — generated application files, rebuilt by `npm start`
+- `src/`: TypeScript application and styles
+- `server/`: local service for runs and telemetry
+- `adapter/`: controller adapter
+- `config/`: acceptance-limit configuration
+- `public/`: local images used by the app
+- `dist/`: generated application files, rebuilt by `npm start`

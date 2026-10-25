@@ -47,6 +47,11 @@ Live mode remains locked until all of the following are ready:
    approved refrigerant table and tolerances, and complete the approval details.
 3. Hardware approval for power-up.
 
+The team is still completing the
+[data request form in Google Drive](https://docs.google.com/document/d/1diUMFZsKn1pXNeGw50k8a-ku4hF0WA6f/edit).
+Once it is filled in, I can review the requirements and continue preparing the
+approved live-mode configuration.
+
 Do not use live mode until the limits and hardware have been approved.
 
 ## Checks

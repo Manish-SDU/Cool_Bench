@@ -98,8 +98,9 @@ h2 { font-size: 19px; font-weight: 650; }
   .instruction-box:hover .danffy-needle { animation: gauge-check .85s var(--ease); }
 }
 @keyframes card-polish { 15% { opacity: 1; } to { opacity: 0; background-position: 0 0; } }
-.workspace { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+.workspace { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 24px; min-width: 0; box-shadow: 0 3px 14px rgb(25 28 35 / .025); }
+.controls-panel { position: relative; z-index: 2; }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 18px; }
 .panel-heading h3 { font-size: 16px; font-weight: 600; }
 .state-badge { font-size: 10px; font-weight: 650; padding: 5px 9px; border-radius: 6px; background: #f2f3f5; }
@@ -207,7 +208,9 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--red); cu
 .switch-row input::before { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; background: #fff; border-radius: 50%; box-shadow: 0 1px 3px #202c3926; transition: transform .2s var(--ease); }
 .switch-row input:checked { background: var(--red); border-color: var(--red); }
 .switch-row input:checked::before { transform: translateX(18px); }
-.simulation-details { margin-top: 14px; }
+.simulation-details { position: relative; margin-top: 12px; }
+.simulation-popover { display: none; }
+.simulation-details[open] .simulation-popover { position: absolute; z-index: 3; top: calc(100% + 8px); inset-inline: 0; display: block; max-height: min(46vh, 360px); overflow-y: auto; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgb(25 28 35 / .14); }
 .advanced-note { margin-top: 9px; color: var(--muted); font-size: 11px; line-height: 1.5; }
 .reset-button { width: 100%; margin-top: 14px; }
 .telemetry { margin-top: 16px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }

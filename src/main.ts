@@ -214,9 +214,9 @@ function setSimulationPanelOpen(open: boolean, restoreFocus = false): void {
   openSimulations.setAttribute('aria-expanded', String(open));
   workspace.dataset.simulationsOpen = String(open);
   if (window.matchMedia('(min-width: 1001px)').matches) {
-    const gap = 12;
+    const dividerWidth = 12;
     if (open) {
-      const panelSpace = workspace.clientWidth - gap * 4;
+      const panelSpace = workspace.clientWidth - dividerWidth * 2;
       const simulationWidth = Math.min(360, Math.max(240, panelSpace * 0.28));
       const pairSpace = panelSpace - simulationWidth;
       const workflowShare = workflowWidth / (workflowWidth + controlsWidth);
@@ -224,7 +224,7 @@ function setSimulationPanelOpen(open: boolean, restoreFocus = false): void {
       workspace.style.setProperty('--controls-width', `${pairSpace * (1 - workflowShare)}px`);
       workspace.style.setProperty('--simulation-width', `${simulationWidth}px`);
     } else {
-      const panelSpace = workspace.clientWidth - gap;
+      const panelSpace = workspace.clientWidth - dividerWidth;
       const workflowShare = workflowWidth / (workflowWidth + controlsWidth);
       workspace.style.setProperty('--workflow-width', `${panelSpace * workflowShare}px`);
       workspace.style.setProperty('--controls-width', `${panelSpace * (1 - workflowShare)}px`);
@@ -340,9 +340,10 @@ function renderWorkflow(): void {
   else if (stage === 'RECOVERY') index = 3;
   const steps = labels.map((label, i) => `<li ${i === index ? 'aria-current="step"' : ''} class="${i < index ? 'done' : ''}"><span>${i < index ? '&#10003;' : i + 1}</span>${label}</li>`).join('');
   setHtml('steps', steps);
-  const caption = workflow ? workflow.stage === 'COMPLETE' ? 'YOUR RESULT' : `DANFFY / ${workflow.stage}` : 'DANFFY / BEFORE YOU START';
-  setText('step-caption', caption);
-  element('step-caption').dataset.danffy = String(caption.startsWith('DANFFY'));
+  const caption = workflow?.stage === 'COMPLETE' ? 'YOUR RESULT' : workflow?.stage ?? 'BEFORE YOU START';
+  setHtml('step-caption', workflow?.stage === 'COMPLETE'
+    ? caption
+    : `<span class="danffy-name">DANFFY</span> / ${escape(caption)}`);
   setText('criteria-summary', `Baseline hold ${config.baseline_hold_ms / 1000} s; temperature tolerance +/- ${config.temperature_tolerance_c} C; pressure +/- ${config.pressure_tolerance_bar} bar; SH reference +/- ${config.sh_tolerance_k} K.`);
   element<HTMLButtonElement>('start').disabled = active || busy || !healthy || saveFailed || awaitingFinalSave() || blockedByInterrupted() || invalidControl() !== null || !element<HTMLInputElement>('operator').value.trim() || (mode === 'LIVE' && !liveConfig);
   setText('start', workflow && !active ? `Run ${selected} again` : `Start ${selected}`);

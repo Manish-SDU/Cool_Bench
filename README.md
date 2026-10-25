@@ -39,8 +39,9 @@ switches off.
 Optional practice problems open a card beside the workbench on wide screens and
 below the controls on smaller screens. Switch a problem off when finished, then
 use the card's close button to dismiss it. On desktop, drag the dividers between
-workbench panels to resize them within their minimum widths; keyboard users can
-focus a divider and use the arrow keys, Home, or End.
+workbench panels to resize them within their minimum widths. The slim red resize
+handles stay visible; use the arrow keys, Home, or End
+to resize with a keyboard. Danffy's instruction bubble adapts to its panel width.
 Green **Observing** means hold the inputs steady.
 Danffy holds the instrument for the step. Errors give a recovery action, with
 technical details kept below. **Help** explains unfamiliar terms.

@@ -101,6 +101,7 @@ h2 { font-size: 19px; font-weight: 650; }
 .workspace[data-simulations-open="true"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(260px, .85fr); }
 .workbench-resizer { display: none; }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 24px; min-width: 0; box-shadow: 0 3px 14px rgb(25 28 35 / .025); }
+.workflow-panel { container-type: inline-size; }
 .controls-panel { min-width: 0; }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 18px; }
 .panel-heading h3 { font-size: 16px; font-weight: 600; }
@@ -134,7 +135,7 @@ input[type="text"], input[type="search"], select { width: 100%; min-width: 0; bo
 @keyframes gauge-check { 45% { transform: rotate(18deg); } }
 @keyframes checklist-tick { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 .instruction-copy { min-width: 0; }
-.instruction-copy #step-caption[data-danffy="true"] { color: #b4232f; }
+.danffy-name { color: #b4232f; }
 .instruction-copy h3 { font-size: 22px; font-weight: 650; margin-top: 7px; letter-spacing: -.035em; }
 .instruction-copy p { margin-top: 9px; color: #626773; font-size: 13px; line-height: 1.6; }
 .guidance-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
@@ -345,20 +346,37 @@ button.guided-focus { border-radius: 10px; box-shadow: 0 0 0 3px #fff, 0 0 0 4px
   .workspace[data-simulations-open="true"] { grid-template-columns: minmax(0, 1fr); }
 }
 @media (min-width: 761px) and (max-width: 1000px) {
-  .workspace, .workspace[data-simulations-open="true"] { grid-template-columns: minmax(280px, var(--workflow-width, 1fr)) 12px minmax(280px, var(--controls-width, 1fr)); gap: 12px; }
+  .workspace, .workspace[data-simulations-open="true"] { grid-template-columns: minmax(280px, var(--workflow-width, 1fr)) 12px minmax(280px, var(--controls-width, 1fr)); gap: 12px 0; }
   .workflow-panel { grid-column: 1; grid-row: 1 / span 2; }
   #resize-workflow-controls { grid-column: 2; grid-row: 1 / span 2; display: grid; }
   .controls-panel { grid-column: 3; grid-row: 1; }
   .simulation-panel { grid-column: 3; grid-row: 2; }
 }
 @media (min-width: 1001px) {
-  .workspace { grid-template-columns: minmax(300px, var(--workflow-width, 1fr)) 12px minmax(300px, var(--controls-width, 1fr)); gap: 12px; }
+  .workspace { grid-template-columns: minmax(300px, var(--workflow-width, 1fr)) 12px minmax(300px, var(--controls-width, 1fr)); gap: 12px 0; }
   .workspace[data-simulations-open="true"] { grid-template-columns: minmax(300px, var(--workflow-width, 1fr)) 12px minmax(300px, var(--controls-width, 1fr)) 12px minmax(240px, var(--simulation-width, .85fr)); }
+}
+@media (min-width: 761px) {
   .workbench-resizer { position: relative; display: grid; place-items: center; min-width: 12px; padding: 0; border: 0; background: transparent; cursor: col-resize; touch-action: none; }
-  .workbench-resizer::before { content: ""; width: 4px; height: 42px; border-radius: 4px; background: #d9dbe1; transition: background .2s, height .2s; }
-  .workbench-resizer:hover::before, .workbench-resizer:focus-visible::before { height: 58px; background: #b4232f; }
+  #resize-controls-simulations { display: none; }
+  .workbench-resizer::before { content: ""; width: 3px; height: 42px; border-radius: 4px; background: #b4232f; }
   .workspace[data-resizing="true"] { user-select: none; }
   .workspace[data-resizing="true"] *, .workspace[data-resizing="true"] { transition: none !important; }
+}
+@media (min-width: 1001px) {
+  #resize-controls-simulations { display: grid; }
+}
+@container (max-width: 360px) {
+  .instruction-box { grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 16px 12px; min-height: 150px; }
+  .instruction-copy h3 { font-size: 20px; }
+  .instruction-copy p { font-size: 12px; }
+  .instruction-copy .eyebrow { font-size: 9px; letter-spacing: .04em; }
+  .guidance-row { flex-wrap: wrap; }
+  .guidance-row > button { flex-shrink: 1; }
+}
+@container (max-width: 230px) {
+  .instruction-box { grid-template-columns: minmax(0, 1fr); }
+  #guide-art { width: 64px; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

@@ -200,6 +200,7 @@ input[type="range"]:active::-moz-range-thumb { transform: scale(1.12); backgroun
 .action-hint::before { content: "\2192"; font-size: 14px; }
 .range-ends { display: flex; justify-content: space-between; color: #848894; font-size: 10px; }
 .switch-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 12px; font-weight: 500; border: 1px solid #ebecef; padding: 14px; margin-top: 12px; border-radius: 14px; min-height: 72px; transition: background .25s, border-color .25s; }
+.switch-row[hidden] { display: none; }
 .switch-row small { display: block; color: var(--muted); font-size: 11px; font-weight: 400; margin-top: 2px; }
 input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--red); cursor: pointer; flex-shrink: 0; }
 .switch-row input { appearance: none; -webkit-appearance: none; width: 44px; height: 26px; border: 1px solid #cdd0d8; border-radius: 20px; background: #e6e7ec; position: relative; transition: background .2s, border-color .2s; }
@@ -207,10 +208,11 @@ input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--red); cu
 .switch-row input:checked { background: var(--red); border-color: var(--red); }
 .switch-row input:checked::before { transform: translateX(18px); }
 .simulation-details { margin-top: 14px; }
-.check-label { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.telemetry { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); border-radius: 7px; }
-.telemetry h4 { font-size: 13px; font-weight: 600; }
-.telemetry dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0; font-variant-numeric: tabular-nums; }
+.advanced-note { margin-top: 9px; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.reset-button { width: 100%; margin-top: 14px; }
+.telemetry { margin-top: 16px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
+.telemetry h3 { font-size: 14px; font-weight: 600; }
+.telemetry dl { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin: 12px 0 0; font-variant-numeric: tabular-nums; }
 .telemetry dl > div { min-width: 0; padding: 10px; background: #f7f7f9; border-radius: 9px; }
 .telemetry dt { color: var(--muted); font-size: 10px; }
 .telemetry dd { margin: 4px 0 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
@@ -275,8 +277,7 @@ dialog > .fine-print { margin-top: 10px; }
 .control-group.guided-focus, .switch-row.guided-focus { border-color: #df9b94; background: #fff6f3; box-shadow: inset 3px 0 0 #df7066; }
 .run-settings .guided-focus input, .run-settings .guided-focus select { border-color: #db918a; background: #fffbf9; box-shadow: 0 0 0 3px #f9eeea; }
 button.guided-focus { border-radius: 10px; box-shadow: 0 0 0 3px #fff, 0 0 0 4px #e9c8c3; }
-.check-label.guided-focus { background: #fff0eb; padding: 8px; border-radius: 8px; }
-.telemetry.guide-observe h4::after { content: " / OBSERVING"; font-size: 9px; letter-spacing: .06em; font-weight: 500; color: #4e7e6a; }
+.telemetry.guide-observe h3::after { content: " / OBSERVING"; font-size: 9px; letter-spacing: .06em; font-weight: 500; color: #4e7e6a; }
 .guide-located { animation: locate-control .8s ease-out; }
 @keyframes locate-control { 35% { box-shadow: 0 0 0 5px #e9c8c350; } }
 @media (max-width: 1000px) {
@@ -288,7 +289,7 @@ button.guided-focus { border-radius: 10px; box-shadow: 0 0 0 3px #fff, 0 0 0 4px
   .card-description { font-size: 11px; }
   .instruction-box { grid-template-columns: 112px minmax(0, 1fr); gap: 12px; padding-inline: 12px; }
   .instruction-copy h3 { font-size: 20px; }
-  .telemetry dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .telemetry dl { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 760px) {
   html { scroll-padding-top: 136px; }

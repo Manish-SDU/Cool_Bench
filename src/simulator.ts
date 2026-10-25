@@ -11,6 +11,12 @@ export class Simulator {
   private defrostUntil = 0;
   private previousSample: Sample | null = null;
 
+  resetDefrost(): void {
+    this.defrost = false;
+    this.previousDefrost = false;
+    this.defrostUntil = 0;
+  }
+
   sample(now: number): Sample {
     if (this.freeze && this.previousSample) return { ...this.previousSample };
     if (this.defrost && !this.previousDefrost && !this.fault) this.defrostUntil = now + 6000;

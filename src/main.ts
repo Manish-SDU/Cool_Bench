@@ -78,11 +78,10 @@ app.innerHTML = `
           <div class="run-actions"><button id="start" data-guide-target="start" class="primary-button" type="button">Start T01</button><button id="cancel" class="secondary-button" type="button" hidden>Cancel run</button><button id="retry-save" data-guide-target="save" class="secondary-button" type="button" hidden>Retry save</button></div>
           <p id="persistence" class="fine-print" role="status">No run started. Evidence is stored locally.</p>
           <div id="result" data-guide-target="result" class="result" hidden></div>
-          <details class="config-details"><summary>Test limits &amp; setup</summary><p id="criteria-summary"></p><div id="config-summary"></div></details>
         </div>
         <aside class="panel controls-panel" aria-labelledby="controls-title">
           <div class="panel-heading"><h3 id="controls-title">Virtual controls</h3><span id="quality" class="pill mock">MOCK</span></div>
-          <p id="control-note" class="control-note">Training only. Synthetic pressure-temperature reference; not a refrigerant model.</p>
+          <p id="control-note" class="control-note">Practice only: sliders change these pretend readings, not real equipment.</p>
           <fieldset id="mock-controls">
             <legend class="sr-only">Mock input controls</legend>
             <div class="control-group" data-guide-target="temperature"><div class="slider-label"><label for="temperature">Suction temperature</label><span class="value-editor" title="Type an exact value"><input id="temperature-value" type="number" min="-1" max="12" step="0.1" value="3.0" required aria-label="Suction temperature in degrees Celsius" aria-describedby="temperature-error"><span aria-hidden="true">C</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
@@ -91,13 +90,13 @@ app.innerHTML = `
             <div class="control-group" data-guide-target="pressure"><div class="slider-label"><label for="pressure">Evaporating pressure</label><span class="value-editor" title="Type an exact value"><input id="pressure-value" type="number" min="2" max="4" step="0.01" value="3.00" required aria-label="Evaporating pressure in bar absolute" aria-describedby="pressure-error"><span aria-hidden="true">bar(a)</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
             <input id="pressure" type="range" min="2" max="4" step="0.01" value="3" aria-describedby="pressure-hint">
             <div class="range-ends"><span>2 bar(a)</span><span>4 bar(a)</span></div><p id="pressure-hint" class="action-hint" hidden></p><p id="pressure-error" class="value-error" role="status" hidden></p></div>
-            <label class="switch-row" data-guide-target="defrost"><span>Defrost request<small id="defrost-hint">Hold through T03 recovery</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
-            <details class="simulation-details"><summary>Advanced mock controls</summary><label class="switch-row" data-guide-target="fault"><span>Fault request<small>Separate F01 demonstration</small></span><input id="fault" type="checkbox"></label><label class="check-label"><input id="disconnect" type="checkbox"> Disconnect telemetry</label><label class="check-label"><input id="freeze" type="checkbox"> Freeze timestamp</label></details>
-            <button id="reset-inputs" data-guide-target="reset" class="text-button" type="button">Reset inputs</button>
+            <label id="defrost-control" class="switch-row" data-guide-target="defrost" hidden><span>Defrost request<small id="defrost-hint">Only for T03. Switch on when prompted and keep on until the test ends.</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
+            <details class="simulation-details"><summary>Optional problem simulations</summary><p class="advanced-note">Each switch simulates a different problem and stops a running test. Leave all off for normal practice.</p><label class="switch-row" data-guide-target="fault"><span>Controller fault<small id="fault-hint">Simulate a fault or alarm; the test ends with FAIL.</small></span><input id="fault" type="checkbox" role="switch" aria-describedby="fault-hint"></label><label class="switch-row"><span>Lost readings<small id="disconnect-hint">Simulate a connection loss; the test ends with ERROR.</small></span><input id="disconnect" type="checkbox" role="switch" aria-describedby="disconnect-hint"></label><label class="switch-row"><span>Stale readings<small id="freeze-hint">Stop timestamp updates; the test ends with ERROR.</small></span><input id="freeze" type="checkbox" role="switch" aria-describedby="freeze-hint"></label></details>
+            <button id="reset-inputs" data-guide-target="reset" class="secondary-button reset-button" type="button">Reset all practice controls</button>
           </fieldset>
-          <div class="telemetry" data-guide-target="values" aria-labelledby="telemetry-title"><h4 id="telemetry-title">Controller values</h4><dl id="values"></dl><details><summary>Sample details</summary><dl id="values-details"></dl><p id="sample-time" class="fine-print">Waiting for a sample.</p><p class="fine-print">Valve command is requested opening, not measured position.</p></details></div>
         </aside>
       </div>
+      <section class="telemetry panel" data-guide-target="values" aria-labelledby="telemetry-title"><h3 id="telemetry-title">Controller readings</h3><dl id="values"></dl><details><summary>Sample details</summary><dl id="values-details"></dl><p id="sample-time" class="fine-print">Waiting for a sample.</p><p class="fine-print">Valve command is requested opening, not measured position.</p></details></section>
     </section>
     <section class="section" id="evidence" data-guide-target="notebook" aria-labelledby="evidence-title">
       <div class="section-heading"><div><h2 id="evidence-title">Notebook <span id="notebook-count" class="count">0</span></h2><p>Live evidence is protected.</p></div><div class="notebook-actions"><button id="export-notebook" class="secondary-button" type="button">Export</button><button id="clear-mock" class="text-button" type="button">Clear mock runs</button></div></div>
@@ -108,7 +107,7 @@ app.innerHTML = `
     <footer class="site-footer">Read-only controller connection. Mock results are practice, not live acceptance.</footer>
     </div>
   </main>
-  <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">A little help.</h2><button id="close-help" class="secondary-button" type="button" autofocus>Done</button></div><p class="dialog-intro">Follow the instruction, then the highlighted control.</p>${topics.map(t => `<details class="help-topic"><summary>${t.question}</summary><p>${t.answer}</p></details>`).join('')}</dialog>
+  <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">A little help.</h2><button id="close-help" class="secondary-button" type="button" autofocus>Done</button></div><p class="dialog-intro">Follow the instruction, then the highlighted control. Optional technical limits are below.</p>${topics.map(t => `<details class="help-topic"><summary>${t.question}</summary><p>${t.answer}</p></details>`).join('')}<details class="help-topic"><summary>Technical test limits (optional)</summary><p id="criteria-summary"></p><div id="config-summary"></div></details></dialog>
   <dialog id="delete-dialog" aria-labelledby="delete-title" aria-describedby="delete-description"><h2 id="delete-title">Delete mock runs?</h2><p id="delete-description"></p><p class="fine-print">This cannot be undone. Live and running tests stay safe.</p><p id="delete-error" class="dialog-error" role="alert" hidden></p><div class="dialog-actions"><button id="backup-selection" class="text-button" type="button">Download backup</button><button id="cancel-delete" class="secondary-button" type="button" autofocus>Keep runs</button><button id="confirm-delete" class="primary-button" type="button">Delete mock runs</button></div></dialog>
 `;
 
@@ -200,6 +199,7 @@ function invalidControl(): HTMLInputElement | null {
 function renderWorkflow(): void {
   const scenario = scenarios.find(s => s.id === selected)!;
   const active = running();
+  element('defrost-control').hidden = selected !== 'T03' || mode !== 'MOCK';
   element('steps').dataset.status = workflow?.run.status.toLowerCase() ?? 'ready';
   element('selected-test').textContent = `${selected} / ${scenario.name.toUpperCase()}`;
   setText('run-state', saveFailed ? 'NOT SAVED' : workflow?.run.status ?? 'READY');
@@ -405,7 +405,7 @@ function renderConfig(): void {
   element<HTMLFieldSetElement>('mock-controls').disabled = mode === 'LIVE';
   element('controls-title').textContent = mode === 'MOCK' ? 'Virtual controls' : 'Physical controls';
   element('control-note').textContent = mode === 'MOCK'
-    ? 'Simulated inputs'
+    ? 'Practice only: sliders change these pretend readings, not real equipment.'
     : 'Use the physical bench controls. No hardware writes.';
   element('config-summary').innerHTML = `
     <p><strong>${escape(config.id)}</strong> / baseline ${escape(config.baseline_id)}</p>
@@ -675,12 +675,24 @@ document.querySelectorAll<HTMLButtonElement>('[data-scenario]').forEach(button =
   button.onclick = () => {
     if (running() || busy || saveFailed || awaitingFinalSave()) return;
     selected = button.dataset.scenario as Scenario;
+    if (selected !== 'T03') {
+      element<HTMLInputElement>('defrost').checked = false;
+      simulator.resetDefrost();
+    }
     workflow = null;
+    syncControls();
     renderWorkflow();
   };
 });
 element<HTMLSelectElement>('mode').onchange = event => {
   mode = (event.target as HTMLSelectElement).value === 'LIVE' ? 'LIVE' : 'MOCK';
+  if (mode === 'LIVE') {
+    for (const id of ['defrost', 'fault', 'disconnect', 'freeze']) {
+      element<HTMLInputElement>(id).checked = false;
+    }
+    simulator.resetDefrost();
+    syncControls();
+  }
   config = mode === 'LIVE' && liveConfig ? liveConfig : structuredClone(DEMO_CRITERIA);
   workflow = null;
   sample = null;
@@ -773,6 +785,7 @@ element('reset-inputs').onclick = () => {
   element<HTMLInputElement>('temperature').value = '3';
   element<HTMLInputElement>('pressure').value = '3';
   for (const id of ['defrost', 'fault', 'disconnect', 'freeze']) element<HTMLInputElement>(id).checked = false;
+  simulator.resetDefrost();
   for (const id of ['temperature', 'pressure']) resetNumericDraft(id);
   syncControls();
   renderWorkflow();

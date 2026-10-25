@@ -284,6 +284,18 @@ describe('mock controller', () => {
     expect(sample.VALVE_CMD).toBe(0);
   });
 
+  it('clears an active defrost cycle when practice inputs are reset', () => {
+    const sim = new Simulator();
+    sim.defrost = true;
+    expect(sim.sample(epoch).STATE).toBe('DEFROST');
+
+    sim.resetDefrost();
+
+    const sample = sim.sample(epoch + 1000);
+    expect(sample.STATE).toBe('NORMAL');
+    expect(sample.DEFROST_REQUEST).toBe(false);
+  });
+
   describe('sample evidence export', () => {
     it('preserves numeric negatives, unknowns, booleans, units and a stable header', () => {
       const h = harness();

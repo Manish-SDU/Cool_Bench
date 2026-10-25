@@ -30,9 +30,18 @@ Use **Find slider** or **Find switch** to jump to the control. Sliders also supp
 arrow keys. Click a value to type an exact number. Enter or clicking away applies
 it to the slider; Escape restores the applied value. Invalid entries show the
 allowed range or precision and do not change the applied input.
+In **Mock practice**, sliders change simulated readings only; they never control
+real equipment. The defrost switch appears only for T03. Keep it off until T03
+prompts you to turn it on, then leave it on until the test ends. Optional practice
+error controls deliberately stop or fail a run; leave them off for normal tests.
+**Reset all practice controls** restores the default slider values and turns all
+switches off.
 Green **Observing** means hold the inputs steady.
 Danffy holds the instrument for the step. Errors give a recovery action, with
 technical details kept below. **Help** explains unfamiliar terms.
+The optional **Technical test limits** section in Help contains the demonstration
+criteria and controller setup details; these are reference information, not approved
+acceptance limits.
 The selected test card expands gently on larger screens. The small status character
 points its gaze toward the action button on hover, listens during observation,
 and smiles on a pass. Text always explains the state too.

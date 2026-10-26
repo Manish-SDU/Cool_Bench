@@ -1,8 +1,18 @@
-import { type Sample } from './contract';
+import { DEMO_CRITERIA, R134A_DRAFT_POINTS, type Sample } from './contract';
+
+function saturationFromTable(pressure: number): number {
+  const points = R134A_DRAFT_POINTS;
+  let i = 1;
+  while (i < points.length - 1 && pressure > points[i]![0]) i++;
+  const [p0, t0] = points[i - 1]!;
+  const [p1, t1] = points[i]!;
+  return t0 + (pressure - p0) * (t1 - t0) / (p1 - p0);
+}
 
 export class Simulator {
-  temperature = 3;
-  pressure = 3;
+  temperature = DEMO_CRITERIA.target_temperature_c;
+  pressure = DEMO_CRITERIA.target_pressure_bar;
+  defrostDurationMs = DEMO_CRITERIA.defrost_duration_ms;
   defrost = false;
   fault = false;
   connected = true;
@@ -19,11 +29,11 @@ export class Simulator {
 
   sample(now: number): Sample {
     if (this.freeze && this.previousSample) return { ...this.previousSample };
-    if (this.defrost && !this.previousDefrost && !this.fault) this.defrostUntil = now + 6000;
+    if (this.defrost && !this.previousDefrost && !this.fault) this.defrostUntil = now + this.defrostDurationMs;
     this.previousDefrost = this.defrost;
     if (this.fault) this.defrostUntil = 0;
     const state = this.fault ? 'FAULT' : now < this.defrostUntil ? 'DEFROST' : 'NORMAL';
-    const saturation = -20 + 5 * this.pressure;
+    const saturation = Math.round(saturationFromTable(this.pressure) * 100) / 100;
     const sh = this.temperature - saturation;
     const sample: Sample = {
       sample_received_at: new Date(now).toISOString(),

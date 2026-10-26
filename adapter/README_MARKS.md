@@ -25,7 +25,7 @@ open point **A11**).
 | `SH` | K | superheat |
 | `VALVE_CMD` | 0 to 100 % | the valve *command* |
 | `STATE` | code 0/1/2/3 | mapped to INIT/NORMAL/DEFROST/FAULT for you |
-| `DEFROST_REQUEST`, `FAULT_REQUEST`, `SENSOR_VALID`, `ALARM_ACTIVE` | true/false | |
+| `DEFROST_REQUEST`, `FAULT_REQUEST`, `SENSOR_VALID`, `ALARM_ACTIVE` | true/false | `DEFROST_REQUEST` is the raw button/input level. One press starts one cycle; holding it must not start another (JP's controller note). |
 | `APP_VERSION` | text | controller application version |
 
 If a value can't be read, return `None` for it. Never make one up.

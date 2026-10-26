@@ -14,6 +14,7 @@ export class Workflow {
   private baseline: Sample | null = null;
   private previous: Sample | null = null;
   private defrostStarted = 0;
+  private requestHeld = true;
 
   constructor(scenario: Scenario, mode: Mode, operator: string, criteria: Criteria, now: number, id: string) {
     const config = structuredClone(parseCriteria(criteria));
@@ -67,10 +68,12 @@ export class Workflow {
       return;
     }
     const elapsed = now - this.stageSince;
+    const responseLimit = this.run.scenario === 'T02' ? c.high_response_timeout_ms : c.defrost_entry_timeout_ms;
     if ((this.stage === 'BASELINE' || this.stage === 'STIMULUS') && elapsed > c.setup_timeout_ms) {
       this.finish('ERROR', 'Required operator inputs were not established before the setup timeout.', now);
-    } else if (this.stage === 'RESPONSE' && elapsed > c.response_timeout_ms) {
-      this.check('response-time', false, 'Controller did not produce the required response within the configured limit.');
+    } else if (this.stage === 'RESPONSE' && elapsed > responseLimit) {
+      this.check(this.run.scenario === 'T02' ? 'response-time' : 'defrost-entry', false,
+        `Controller did not produce the required response within ${responseLimit} ms.`);
       this.finish('FAIL', 'Response deadline exceeded with valid telemetry.', now);
     } else if (this.stage === 'DEFROST' && now - this.defrostStarted > c.defrost_duration_ms + c.defrost_tolerance_ms) {
       this.check('defrost-duration', false, 'DEFROST exceeded the configured duration window.');
@@ -150,7 +153,7 @@ export class Workflow {
         this.baseline = structuredClone(sample);
         this.move('STIMULUS', now, this.run.scenario === 'T02'
           ? `Increase suction temperature by at least ${c.high_temperature_step_c} C. Keep pressure fixed.`
-          : 'Press and hold the defrost request through recovery to check that it does not retrigger.');
+          : 'Press the defrost request once. Holding it must not start a second cycle.');
       }
     } else if (this.run.scenario === 'T02') {
       const base = this.baseline!;
@@ -182,9 +185,18 @@ export class Workflow {
         this.finish('ERROR', 'Keep the baseline sensor inputs fixed during the defrost test.', now);
         return;
       }
+      // JP's controller note: one accepted press starts one cycle, so the request
+      // may be a short pulse or stay held. A second press during the check is not allowed.
+      if (this.stage !== 'STIMULUS') {
+        if (sample.DEFROST_REQUEST && !this.previous?.DEFROST_REQUEST) {
+          this.finish('ERROR', 'Press the defrost request only once during T03.', now);
+          return;
+        }
+        if (!sample.DEFROST_REQUEST) this.requestHeld = false;
+      }
       if (this.stage === 'STIMULUS') {
         if (sample.DEFROST_REQUEST && !this.previous?.DEFROST_REQUEST) {
-          this.move('RESPONSE', now, 'Defrost rising edge observed. Waiting for DEFROST.');
+          this.move('RESPONSE', now, 'Defrost request observed. Waiting for DEFROST.');
         } else if (sample.STATE !== 'NORMAL') {
           this.finish('FAIL', 'State changed before an observed defrost request.', now);
           return;
@@ -193,8 +205,8 @@ export class Workflow {
       if (this.stage === 'RESPONSE') {
         if (sample.STATE === 'DEFROST') {
           this.defrostStarted = now;
-          this.check('defrost-entry', true, 'Observed NORMAL -> request rising edge -> DEFROST.');
-          this.move('DEFROST', now, 'Observe the timed defrost cycle. Keep the request held.');
+          this.check('defrost-entry', true, `Observed NORMAL -> request -> DEFROST within ${now - this.stageSince} ms (limit ${c.defrost_entry_timeout_ms} ms).`);
+          this.move('DEFROST', now, 'Observe the timed defrost cycle.');
         } else if (sample.STATE !== 'NORMAL') {
           this.finish('FAIL', 'Unexpected state while awaiting defrost.', now);
           return;
@@ -209,7 +221,7 @@ export class Workflow {
           const valid = Math.abs(duration - c.defrost_duration_ms) <= c.defrost_tolerance_ms;
           this.check('defrost-duration', valid, `Observed ${duration} ms; expected ${c.defrost_duration_ms} +/- ${c.defrost_tolerance_ms} ms (polling resolution applies).`);
           if (!valid) this.finish('FAIL', 'Defrost duration outside the configured window.', now);
-          else this.move('RECOVERY', now, 'Returned to NORMAL. Keep holding the request while recovery is checked.');
+          else this.move('RECOVERY', now, 'Returned to NORMAL. Observing normal operation and checking for a repeated cycle.');
         } else if (sample.STATE !== 'DEFROST') this.finish('FAIL', 'Unexpected state during defrost.', now);
       }
       if (this.stage === 'RECOVERY') {
@@ -220,12 +232,11 @@ export class Workflow {
         } else if (now - this.stageSince >= c.recovery_hold_ms) {
           this.check('defrost-command', true, 'Defrost command stayed within the configured tolerance.');
           this.check('normal-recovery', true, 'Recovered NORMAL calculations and intermediate valve command.');
-          this.check('held-request-no-retrigger', true, 'Request stayed high through defrost and recovery; no repeated cycle.');
-          this.finish('PASS', 'Ordered defrost sequence, duration and held-request recovery verified.', now);
+          this.check('no-retrigger', true, this.requestHeld
+            ? 'Request stayed held through defrost and recovery; no repeated cycle.'
+            : 'One request produced one cycle; no repeated cycle during the NORMAL observation.');
+          this.finish('PASS', 'Ordered defrost sequence, duration and recovery verified.', now);
         }
-      }
-      if (this.stage !== 'STIMULUS' && this.stage !== 'RESPONSE' && this.run.status === 'RUNNING' && !sample.DEFROST_REQUEST) {
-        this.finish('ERROR', 'Hold the defrost request through recovery to verify no retrigger.', now);
       }
     }
     this.previous = sample;

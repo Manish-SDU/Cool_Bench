@@ -83,13 +83,13 @@ app.innerHTML = `
           <p id="control-note" class="control-note">Practice only: sliders change these pretend readings, not real equipment.</p>
           <fieldset id="mock-controls">
             <legend class="sr-only">Mock input controls</legend>
-            <div class="control-group" data-guide-target="temperature"><div class="slider-label"><label for="temperature">Suction temperature</label><span class="value-editor" title="Type an exact value"><input id="temperature-value" type="number" min="-1" max="12" step="0.1" value="3.0" required aria-label="Suction temperature in degrees Celsius" aria-describedby="temperature-error"><span aria-hidden="true">C</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
-            <input id="temperature" type="range" min="-1" max="12" step="0.1" value="3" aria-describedby="temperature-hint">
-            <div class="range-ends"><span>-1 C</span><span>12 C</span></div><p id="temperature-hint" class="action-hint" hidden></p><p id="temperature-error" class="value-error" role="status" hidden></p></div>
-            <div class="control-group" data-guide-target="pressure"><div class="slider-label"><label for="pressure">Evaporating pressure</label><span class="value-editor" title="Type an exact value"><input id="pressure-value" type="number" min="2" max="4" step="0.01" value="3.00" required aria-label="Evaporating pressure in bar absolute" aria-describedby="pressure-error"><span aria-hidden="true">bar(a)</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
-            <input id="pressure" type="range" min="2" max="4" step="0.01" value="3" aria-describedby="pressure-hint">
-            <div class="range-ends"><span>2 bar(a)</span><span>4 bar(a)</span></div><p id="pressure-hint" class="action-hint" hidden></p><p id="pressure-error" class="value-error" role="status" hidden></p></div>
-            <label id="defrost-control" class="switch-row" data-guide-target="defrost" hidden><span>Defrost request<small id="defrost-hint">Only for T03. Switch on when prompted and keep on until the test ends.</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
+            <div class="control-group" data-guide-target="temperature"><div class="slider-label"><label for="temperature">Suction temperature</label><span class="value-editor" title="Type an exact value"><input id="temperature-value" type="number" min="0" max="25" step="0.1" value="8.0" required aria-label="Suction temperature in degrees Celsius" aria-describedby="temperature-error"><span aria-hidden="true">C</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
+            <input id="temperature" type="range" min="0" max="25" step="0.1" value="8" aria-describedby="temperature-hint">
+            <div class="range-ends"><span>0 C</span><span>25 C</span></div><p id="temperature-hint" class="action-hint" hidden></p><p id="temperature-error" class="value-error" role="status" hidden></p></div>
+            <div class="control-group" data-guide-target="pressure"><div class="slider-label"><label for="pressure">Evaporating pressure</label><span class="value-editor" title="Type an exact value"><input id="pressure-value" type="number" min="2.01" max="4.43" step="0.01" value="2.93" required aria-label="Evaporating pressure in bar absolute" aria-describedby="pressure-error"><span aria-hidden="true">bar(a)</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
+            <input id="pressure" type="range" min="2.01" max="4.43" step="0.01" value="2.93" aria-describedby="pressure-hint">
+            <div class="range-ends"><span>2.01 bar(a)</span><span>4.43 bar(a)</span></div><p id="pressure-hint" class="action-hint" hidden></p><p id="pressure-error" class="value-error" role="status" hidden></p></div>
+            <label id="defrost-control" class="switch-row" data-guide-target="defrost" hidden><span>Defrost request<small id="defrost-hint">Only for T03. Switch on once when prompted. You can leave it on; it must not start a second cycle.</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
             <button id="reset-inputs" data-guide-target="reset" class="secondary-button reset-button" type="button">Reset all practice controls</button>
             <button id="open-simulations" class="simulations-button" type="button" aria-controls="simulation-panel" aria-expanded="false"><span>Optional problem simulations</span><span aria-hidden="true">&#8599;</span></button>
           </fieldset>
@@ -455,8 +455,8 @@ function renderHighlights(): void {
     if (visible) setText(`${id}-hint`, hints[id]!);
   }
   setText('defrost-hint', targets.includes('defrost')
-    ? workflow?.stage === 'BASELINE' ? 'BASELINE / Switch off to continue' : 'YOUR TURN / Switch on and hold through recovery'
-    : 'Hold through T03 recovery');
+    ? workflow?.stage === 'BASELINE' ? 'BASELINE / Switch off to continue' : 'YOUR TURN / Switch on once'
+    : 'One press starts one T03 cycle');
   setText('guidance-cue', cue);
   element('guidance-row').hidden = targets.includes('operator') && cue === 'First, add your name';
   element('guidance-cue').dataset.state = observing ? 'observing' : 'action';
@@ -484,7 +484,7 @@ function guidance(): [Scene, string, string] {
     const intro: Record<Scenario, string> = {
       T01: `Set ${c.target_temperature_c} C and ${c.target_pressure_bar} bar(a), with requests off. I’ll check the steady superheat.`,
       T02: 'Start at the baseline. I’ll tell you when to raise the temperature and watch the valve respond.',
-      T03: 'Start with requests off. I’ll tell you when to hold Defrost request through one complete cycle.',
+      T03: 'Start with requests off. I’ll tell you when to press Defrost request once and watch one complete cycle.',
     };
     return ['ready', `Let’s check ${selected === 'T03' ? 'defrost' : 'superheat'}.`, intro[selected]];
   }
@@ -502,12 +502,12 @@ function guidance(): [Scene, string, string] {
     BASELINE: [Math.abs(simulator.pressure - c.target_pressure_bar) > c.pressure_tolerance_bar && mode === 'MOCK' ? 'pressure' : 'waiting', 'Set it. Then hold steady.', `${c.target_temperature_c} C, ${c.target_pressure_bar} bar(a), requests off. Hold for ${c.baseline_hold_ms / 1000} seconds.`],
     STIMULUS: selected === 'T02'
       ? ['temperature', 'Turn up the temperature.', `Raise suction temperature by at least ${c.high_temperature_step_c} C. Keep pressure fixed.`]
-      : ['defrost', 'Request one defrost cycle.', 'Turn Defrost request on and keep it on until the test finishes.'],
+      : ['defrost', 'Request one defrost cycle.', 'Turn Defrost request on once. Leaving it on must not start a second cycle.'],
     RESPONSE: selected === 'T02'
-      ? ['response', 'Watching the valve respond.', `Hold the inputs steady. The controller has ${c.response_timeout_ms / 1000} seconds to respond.`]
-      : ['waiting', 'Waiting for defrost.', 'Keep the request on while the controller changes state.'],
-    DEFROST: ['defrost', 'Defrost is underway.', `Keep the request on. This phase should last about ${c.defrost_duration_ms / 1000} seconds.`],
-    RECOVERY: ['waiting', 'Back to normal.', `Keep holding the request for ${c.recovery_hold_ms / 1000} more seconds. I’m checking recovery.`],
+      ? ['response', 'Watching the valve respond.', `Hold the inputs steady. The controller has ${c.high_response_timeout_ms / 1000} seconds to respond.`]
+      : ['waiting', 'Waiting for defrost.', `The controller has ${c.defrost_entry_timeout_ms / 1000} seconds to enter DEFROST.`],
+    DEFROST: ['defrost', 'Defrost is underway.', `Valve should stay at ${c.defrost_valve_pct}%. This phase should last about ${c.defrost_duration_ms / 1000} seconds.`],
+    RECOVERY: ['waiting', 'Back to normal.', `Don’t press Defrost again. I’m watching NORMAL for ${c.recovery_hold_ms / 1000} seconds to check recovery.`],
   };
   return tips[workflow.stage] ?? ['repair', 'Check the run.', run.reason];
 }
@@ -545,8 +545,8 @@ function renderConfig(): void {
     <p><strong>${escape(config.id)}</strong> / baseline ${escape(config.baseline_id)}</p>
     <p>Reference: ${escape(config.reference_id)}. Pressure: ${escape(config.pressure_unit)}. App: ${escape(config.controller_app_version)}.</p>
     <p>${config.approval ? `Approved by ${escape(config.approval.approved_by)} at ${escape(config.approval.approved_at)}.` : 'All numerical criteria here are demonstration choices, not engineering-approved acceptance limits.'}</p>
-    <p>T02: temperature step &ge; ${config.high_temperature_step_c} C, SH rise &ge; ${config.high_sh_increase_k} K, valve rise &ge; ${config.high_valve_increase_pct} percentage points within ${config.response_timeout_ms / 1000} s.</p>
-    <p>T03: ${config.defrost_duration_ms / 1000} s +/- ${config.defrost_tolerance_ms / 1000} s at ${config.defrost_valve_pct}% command; ${config.recovery_hold_ms / 1000} s held-request recovery.</p>
+    <p>T02: temperature step &ge; ${config.high_temperature_step_c} C, SH rise &ge; ${config.high_sh_increase_k} K, valve rise &ge; ${config.high_valve_increase_pct} percentage points within ${config.high_response_timeout_ms / 1000} s.</p>
+    <p>T03: enter DEFROST within ${config.defrost_entry_timeout_ms / 1000} s; ${config.defrost_duration_ms / 1000} s +/- ${config.defrost_tolerance_ms / 1000} s at ${config.defrost_valve_pct}% +/- ${config.valve_tolerance_pct} points; then ${config.recovery_hold_ms / 1000} s NORMAL observation with no repeated cycle.</p>
     <p>F01 fault verification is a separate manual test.</p>`;
 }
 
@@ -917,8 +917,8 @@ for (const id of ['temperature', 'pressure']) {
   };
 }
 element('reset-inputs').onclick = () => {
-  element<HTMLInputElement>('temperature').value = '3';
-  element<HTMLInputElement>('pressure').value = '3';
+  element<HTMLInputElement>('temperature').value = String(DEMO_CRITERIA.target_temperature_c);
+  element<HTMLInputElement>('pressure').value = String(DEMO_CRITERIA.target_pressure_bar);
   for (const id of ['defrost', 'fault', 'disconnect', 'freeze']) element<HTMLInputElement>(id).checked = false;
   simulator.resetDefrost();
   for (const id of ['temperature', 'pressure']) resetNumericDraft(id);

@@ -1,7 +1,7 @@
-import { DEMO_CRITERIA, R134A_DRAFT_POINTS, type Sample } from './contract';
+import { DEMO_CRITERIA, R513A_DRAFT_POINTS, type Sample } from './contract';
 
 function saturationFromTable(pressure: number): number {
-  const points = R134A_DRAFT_POINTS;
+  const points = R513A_DRAFT_POINTS;
   let i = 1;
   while (i < points.length - 1 && pressure > points[i]![0]) i++;
   const [p0, t0] = points[i - 1]!;
@@ -39,7 +39,7 @@ export class Simulator {
       sample_received_at: new Date(now).toISOString(),
       transport_quality: this.connected ? 'MOCK' : 'DISCONNECTED',
       T_SUCTION: this.temperature, P_EVAP: this.pressure, T_SAT: saturation, SH: sh,
-      VALVE_CMD: state === 'NORMAL' ? Math.max(0, Math.min(100, 40 + (sh - 8) * 5)) : 0,
+      VALVE_CMD: state === 'NORMAL' ? Math.max(0, Math.min(100, 40 + (sh - 6) * 5)) : 0,
       STATE: state, DEFROST_REQUEST: this.defrost, FAULT_REQUEST: this.fault,
       SENSOR_VALID: !this.fault, ALARM_ACTIVE: this.fault, APP_VERSION: 'synthetic-demo-1',
     };

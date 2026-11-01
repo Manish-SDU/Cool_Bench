@@ -5,7 +5,7 @@ import { Workflow } from '../src/workflow';
 import { samplesCsv } from '../src/evidence';
 
 const epoch = Date.parse('2026-10-23T10:00:00Z');
-// Draft v0.1 values: 3 s baseline hold, 5 s T02 response, 2 s defrost entry, 35 +/- 2 s defrost, 5 s recovery.
+// Draft v0.3 values: 3 s baseline hold, 5 s T02 response, 2 s defrost entry, 35 +/- 2 s defrost, 5 s recovery.
 const BASE = DEMO_CRITERIA.baseline_hold_ms;
 const STEP = BASE + 250;
 const DEFROST_END = STEP + DEMO_CRITERIA.defrost_duration_ms;
@@ -30,21 +30,21 @@ function harness(scenario: Scenario = 'T01', mode: Mode = 'MOCK') {
 
 describe('normalized contract and reference', () => {
   it('uses independent interpolation and exact endpoints, without extrapolation', () => {
-    expect(referenceTemperature(DEMO_CRITERIA, 2.006)).toBe(-10);
-    expect(referenceTemperature(DEMO_CRITERIA, 3.037)).toBeCloseTo(1, 9);
-    expect(referenceTemperature(DEMO_CRITERIA, 4.43)).toBe(12);
-    expect(() => referenceTemperature(DEMO_CRITERIA, 4.431)).toThrow('outside');
-    expect(() => referenceTemperature(DEMO_CRITERIA, 2.005)).toThrow('outside');
+    expect(referenceTemperature(DEMO_CRITERIA, 1.783)).toBe(-16);
+    expect(referenceTemperature(DEMO_CRITERIA, 2.209)).toBeCloseTo(-10.5, 9);
+    expect(referenceTemperature(DEMO_CRITERIA, 2.807)).toBe(-4);
+    expect(() => referenceTemperature(DEMO_CRITERIA, 2.808)).toThrow('outside');
+    expect(() => referenceTemperature(DEMO_CRITERIA, 1.782)).toThrow('outside');
   });
-  it('loads the unapproved JP draft v0.1 parameters, so live mode stays locked', () => {
+  it('loads the unapproved JP draft v0.3 (R513A) parameters, so live mode stays locked', () => {
     expect(DEMO_CRITERIA).toMatchObject({
-      approval: null, target_temperature_c: 8, target_pressure_bar: 2.93, sh_tolerance_k: 1,
-      normal_sh_min_k: 6, normal_sh_max_k: 10, valve_min_pct: 20, valve_max_pct: 80,
+      approval: null, target_temperature_c: -4, target_pressure_bar: 2.25, sh_tolerance_k: 1,
+      normal_sh_min_k: 4, normal_sh_max_k: 8, valve_min_pct: 20, valve_max_pct: 80,
       high_temperature_step_c: 5, high_sh_increase_k: 4, high_valve_increase_pct: 5,
       high_response_timeout_ms: 5000, defrost_entry_timeout_ms: 2000,
       defrost_duration_ms: 35000, defrost_tolerance_ms: 2000, recovery_hold_ms: 5000,
     });
-    expect(referenceTemperature(DEMO_CRITERIA, 2.93)).toBeCloseTo(0.018, 3);
+    expect(referenceTemperature(DEMO_CRITERIA, 2.25)).toBeCloseTo(-10.012, 3);
   });
   it.each([
     { SH: NaN }, { P_EVAP: Infinity }, { DEFROST_REQUEST: 1 }, { STATE: 1 },
@@ -145,21 +145,21 @@ describe('T01 normal superheat', () => {
   });
   it('accepts exact SH tolerance boundary and rejects just outside', () => {
     const boundary = harness();
-    boundary.until(0, BASE, { T_SAT: 0, SH: 7 });
+    boundary.until(0, BASE, { T_SAT: -10, SH: 7 });
     expect(boundary.workflow.run.status).toBe('PASS');
     const outside = harness();
-    outside.until(0, BASE, { T_SAT: 0, SH: 6.999999 });
+    outside.until(0, BASE, { T_SAT: -10, SH: 7.000001 });
     expect(outside.workflow.run.status).toBe('FAIL');
   });
   it('detects internally consistent but independently incorrect T_SAT and SH', () => {
     const h = harness();
-    h.until(0, BASE, { T_SAT: -2, SH: 10 });
+    h.until(0, BASE, { T_SAT: -12, SH: 8 });
     expect(h.workflow.run.status).toBe('FAIL');
     expect(h.workflow.run.checks.find(c => c.name === 'independent-reference')?.passed).toBe(false);
   });
   it('requires SH coherence even when each reported value is individually within reference tolerance', () => {
     const h = harness();
-    h.until(0, BASE, { T_SAT: 0.9, SH: 8.9 });
+    h.until(0, BASE, { T_SAT: -9.1, SH: 6.9 });
     expect(h.workflow.run.status).toBe('FAIL');
   });
   it.each([{ VALVE_CMD: 101 }, { VALVE_CMD: -0.01 }, { ALARM_ACTIVE: true }])('fails incorrect controller response %j', overrides => {
@@ -170,7 +170,7 @@ describe('T01 normal superheat', () => {
   it('does not skip an unstable input baseline', () => {
     const h = harness();
     h.until(0, 2750);
-    h.feed(3000, { T_SUCTION: 9 });
+    h.feed(3000, { T_SUCTION: -3 });
     h.until(3250, 6000);
     expect(h.workflow.run.status).toBe('RUNNING');
     h.feed(6250);
@@ -178,7 +178,7 @@ describe('T01 normal superheat', () => {
   });
   it('returns ERROR, not FAIL, when setup never becomes valid', () => {
     const h = harness();
-    h.until(0, DEMO_CRITERIA.setup_timeout_ms + 250, { T_SUCTION: 10 });
+    h.until(0, DEMO_CRITERIA.setup_timeout_ms + 250, { T_SUCTION: -2 });
     expect(h.workflow.run.status).toBe('ERROR');
     expect(h.workflow.run.reason).toContain('setup timeout');
   });
@@ -189,7 +189,7 @@ describe('T02 high superheat', () => {
     const h = harness('T02');
     h.baseline();
     expect(h.workflow.stage).toBe('STIMULUS');
-    h.simulator.temperature = 13;
+    h.simulator.temperature = 1;
     h.feed(STEP);
     expect(h.workflow.run.status).toBe('PASS');
     expect(h.workflow.run.checks.at(-1)?.name).toBe('opening-response');
@@ -197,7 +197,7 @@ describe('T02 high superheat', () => {
   it('fails a stuck valve only when the 5 s response deadline expires', () => {
     const h = harness('T02');
     h.baseline();
-    h.simulator.temperature = 13;
+    h.simulator.temperature = 1;
     h.until(STEP, STEP + 5000, { VALVE_CMD: 40 });
     expect(h.workflow.run.status).toBe('RUNNING');
     h.feed(STEP + 5250, { VALVE_CMD: 40 });
@@ -208,7 +208,7 @@ describe('T02 high superheat', () => {
   it('accepts the response exactly at the deadline, not after', () => {
     const h = harness('T02');
     h.baseline();
-    h.simulator.temperature = 13;
+    h.simulator.temperature = 1;
     h.until(STEP, STEP + 4750, { VALVE_CMD: 40 });
     h.feed(STEP + 5000, { VALVE_CMD: 50 });
     expect(h.workflow.run.status).toBe('PASS');
@@ -216,7 +216,7 @@ describe('T02 high superheat', () => {
   it('does not accept a step smaller than 5 C', () => {
     const h = harness('T02');
     h.baseline();
-    h.simulator.temperature = 12.9;
+    h.simulator.temperature = 0.9;
     h.feed(STEP);
     expect(h.workflow.stage).toBe('STIMULUS');
     expect(h.workflow.run.status).toBe('RUNNING');
@@ -224,13 +224,13 @@ describe('T02 high superheat', () => {
   it('requires a pressure-stable stimulus and keeps removed inputs unjudgeable', () => {
     const h = harness('T02');
     h.baseline();
-    h.feed(STEP, { P_EVAP: 3.04 });
+    h.feed(STEP, { P_EVAP: 2.36 });
     expect(h.workflow.run.status).toBe('ERROR');
     const removed = harness('T02');
     removed.baseline();
-    removed.simulator.temperature = 13;
+    removed.simulator.temperature = 1;
     removed.feed(STEP, { VALVE_CMD: 40 });
-    removed.simulator.temperature = 8;
+    removed.simulator.temperature = -4;
     removed.feed(STEP + 250);
     expect(removed.workflow.run.status).toBe('ERROR');
   });
@@ -319,10 +319,10 @@ describe('T03 ordered defrost (one press = one cycle)', () => {
 });
 
 describe('mock controller', () => {
-  it('uses the draft R134a table and 8 C / 2.93 bar(a) baseline', () => {
+  it('uses the draft R513A dew table and -4 C / 2.25 bar(a) baseline', () => {
     const sample = new Simulator().sample(epoch);
-    expect(sample).toMatchObject({ T_SUCTION: 8, P_EVAP: 2.93, T_SAT: 0.02 });
-    expect(sample.SH).toBeCloseTo(7.98, 9);
+    expect(sample).toMatchObject({ T_SUCTION: -4, P_EVAP: 2.25, T_SAT: -10.01 });
+    expect(sample.SH).toBeCloseTo(6.01, 9);
   });
   it('does not retrigger a held request, and a fault overrides defrost', () => {
     const sim = new Simulator();

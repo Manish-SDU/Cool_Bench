@@ -163,22 +163,24 @@ export function referenceTemperature(config: Criteria, pressure: number): number
   throw new Error('No reference interval.');
 }
 
-// R134a saturation points (pure fluid, so dew = bubble), generated with CoolProp 8.0.0.
-// Provisional until Mechatronics confirms the refrigerant and supplies the approved table.
-export const R134A_DRAFT_POINTS: [number, number][] = [
-  [2.006, -10], [2.169, -8], [2.343, -6], [2.527, -4], [2.722, -2], [2.928, 0],
-  [3.146, 2], [3.377, 4], [3.62, 6], [3.876, 8], [4.146, 10], [4.43, 12],
+// R513A dew-point saturation points (zero-glide blend, Q = 1), -16 to -4 C in 1 K steps,
+// generated with CoolProp 8.0.0 (R513A.mix). Covers JP's 1.84-2.70 bar(a) simulation range.
+// Provisional until Mechatronics approves the reference table.
+export const R513A_DRAFT_POINTS: [number, number][] = [
+  [1.783, -16], [1.855, -15], [1.93, -14], [2.006, -13], [2.085, -12], [2.167, -11], [2.251, -10],
+  [2.337, -9], [2.425, -8], [2.517, -7], [2.611, -6], [2.707, -5], [2.807, -4],
 ];
 
-// Draft values from "COOL-BENCH Test Parameters v0.1" (JP, 26 Oct 2026) and the
-// controller-behaviour note. Unapproved: approval stays null, so live mode remains locked.
+// Draft values from "COOL-BENCH Test Parameters v0.3 - R513A Revision" (JP, 30 Oct 2026).
+// The 20-80 % valve band is carried over from v0.1 until the control law is confirmed.
+// Unapproved: approval stays null, so live mode remains locked.
 export const DEMO_CRITERIA: Criteria = {
-  id: 'TEST-PARAMS-v0.1-DRAFT', baseline_id: 'Test Parameters v0.1 (JP draft, 26 Oct 2026)', approval: null,
+  id: 'TEST-PARAMS-v0.3-DRAFT', baseline_id: 'Test Parameters v0.3 R513A (JP draft, 30 Oct 2026)', approval: null,
   controller_app_version: 'synthetic-demo-1',
-  reference_id: 'R134a (proposed) saturation table, CoolProp 8.0.0 - provisional, not approved',
-  pressure_unit: 'bar(a)', reference_points: R134A_DRAFT_POINTS,
-  target_temperature_c: 8, target_pressure_bar: 2.93, temperature_tolerance_c: 0.5,
-  pressure_tolerance_bar: 0.1, sh_tolerance_k: 1, normal_sh_min_k: 6, normal_sh_max_k: 10,
+  reference_id: 'R513A dew-point saturation table, CoolProp 8.0.0 - provisional, not approved',
+  pressure_unit: 'bar(a)', reference_points: R513A_DRAFT_POINTS,
+  target_temperature_c: -4, target_pressure_bar: 2.25, temperature_tolerance_c: 0.5,
+  pressure_tolerance_bar: 0.1, sh_tolerance_k: 1, normal_sh_min_k: 4, normal_sh_max_k: 8,
   valve_min_pct: 20, valve_max_pct: 80, high_temperature_step_c: 5, high_sh_increase_k: 4,
   high_valve_increase_pct: 5, baseline_hold_ms: 3000, setup_timeout_ms: 10000,
   high_response_timeout_ms: 5000, defrost_entry_timeout_ms: 2000,

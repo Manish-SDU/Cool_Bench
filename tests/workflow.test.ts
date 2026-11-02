@@ -36,12 +36,12 @@ describe('normalized contract and reference', () => {
     expect(() => referenceTemperature(DEMO_CRITERIA, 2.808)).toThrow('outside');
     expect(() => referenceTemperature(DEMO_CRITERIA, 1.782)).toThrow('outside');
   });
-  it('loads the unapproved JP draft v0.4 (R513A) parameters, so live mode stays locked', () => {
+  it('loads the unapproved provisional mock parameters, so live mode stays locked', () => {
     expect(DEMO_CRITERIA).toMatchObject({
       approval: null, target_temperature_c: -4, target_pressure_bar: 2.25, sh_tolerance_k: 1,
       normal_sh_min_k: 4, normal_sh_max_k: 8, valve_min_pct: 20, valve_max_pct: 80,
       high_temperature_step_c: 5, high_sh_increase_k: 4, high_valve_increase_pct: 5,
-      high_response_timeout_ms: 5000, defrost_entry_timeout_ms: 2000,
+      high_response_timeout_ms: 5000, powerdown_entry_timeout_ms: 2000,
       defrost_duration_ms: 35000, defrost_tolerance_ms: 2000, recovery_hold_ms: 5000,
     });
     expect(referenceTemperature(DEMO_CRITERIA, 2.25)).toBeCloseTo(-10.012, 3);
@@ -59,7 +59,7 @@ describe('normalized contract and reference', () => {
   it.each([
     { valve_max_pct: 101 }, { valve_min_pct: 90 }, { pressure_unit: 'bar(g)' },
     { reference_points: [[3, -5], [2, -10]] }, { baseline_hold_ms: 0 },
-    { defrost_duration_ms: 1000 }, { high_response_timeout_ms: -1 }, { defrost_entry_timeout_ms: 0 },
+    { defrost_duration_ms: 1000 }, { high_response_timeout_ms: -1 }, { powerdown_entry_timeout_ms: 0 },
     { approval: { approved_by: '', approved_at: 'bad' } }, { id: '' },
     { high_temperature_step_c: 0 }, { target_pressure_bar: 9 },
   ])('rejects invalid acceptance configuration %j', overrides => {
@@ -237,8 +237,8 @@ describe('T02 high superheat', () => {
   });
 });
 
-describe('T03 ordered defrost (one press = one cycle)', () => {
-  it('passes one 35 s cycle and recovery while the request stays held', () => {
+describe('T03 telemetry blackout and recovery', () => {
+  it('passes one 35 s telemetry blackout and NORMAL recovery while the request stays held', () => {
     const h = harness('T03');
     h.baseline();
     h.simulator.defrost = true;
@@ -246,10 +246,10 @@ describe('T03 ordered defrost (one press = one cycle)', () => {
     expect(h.workflow.run.status).toBe('RUNNING');
     h.feed(PASS_AT);
     expect(h.workflow.run.status).toBe('PASS');
-    expect(h.workflow.run.events.map(event => event.stage)).toEqual(['BASELINE', 'STIMULUS', 'DEFROST', 'RECOVERY', 'COMPLETE']);
+    expect(h.workflow.run.events.map(event => event.stage)).toEqual(['BASELINE', 'STIMULUS', 'RESPONSE', 'DEFROST', 'RECOVERY', 'COMPLETE']);
     expect(h.workflow.run.samples.at(-1)).toMatchObject({ STATE: 'NORMAL', DEFROST_REQUEST: true });
   });
-  it('also passes when the request is a short pulse (one-shot request)', () => {
+  it('also passes when the request is a short pulse', () => {
     const h = harness('T03');
     h.baseline();
     h.simulator.defrost = true;
@@ -259,25 +259,24 @@ describe('T03 ordered defrost (one press = one cycle)', () => {
     expect(h.workflow.run.status).toBe('PASS');
     expect(h.workflow.run.samples.at(-1)).toMatchObject({ STATE: 'NORMAL', DEFROST_REQUEST: false });
   });
-  it('returns ERROR when the request is pressed a second time during the check', () => {
+  it('fails when another request is observed after telemetry returns', () => {
     const h = harness('T03');
     h.baseline();
     h.simulator.defrost = true;
     h.feed(STEP);
     h.simulator.defrost = false;
-    h.feed(STEP + 250);
+    h.until(STEP + 250, DEFROST_END);
+    expect(h.workflow.stage).toBe('RECOVERY');
+    h.feed(DEFROST_END + 250);
     h.simulator.defrost = true;
-    h.feed(STEP + 500);
+    h.feed(DEFROST_END + 500);
     expect(h.workflow.run.status).toBe('ERROR');
-    expect(h.workflow.run.reason).toContain('Only one');
+    expect(h.workflow.run.reason).toContain('outside the telemetry blackout');
   });
-  it('fails when DEFROST is not entered within the 2 s entry limit', () => {
+  it('fails when telemetry continues beyond the power-down entry limit', () => {
     const h = harness('T03');
     h.baseline();
-    h.simulator.defrost = true;
-    h.until(STEP, STEP + 2000, { STATE: 'NORMAL', VALVE_CMD: 40 });
-    expect(h.workflow.run.status).toBe('RUNNING');
-    h.feed(STEP + 2250, { STATE: 'NORMAL', VALVE_CMD: 40 });
+    h.until(STEP, STEP + DEMO_CRITERIA.powerdown_entry_timeout_ms + DEMO_CRITERIA.max_sample_age_ms + 250, { DEFROST_REQUEST: true, STATE: 'NORMAL' });
     expect(h.workflow.run.status).toBe('FAIL');
     expect(h.workflow.getProgress()).toMatchObject({ status: 'COMPLETED', result: { verdict: 'FAIL' } });
   });
@@ -287,25 +286,24 @@ describe('T03 ordered defrost (one press = one cycle)', () => {
     h.feed(STEP, { STATE: 'DEFROST', VALVE_CMD: 0 });
     expect(h.workflow.run.status).toBe('FAIL');
   });
-  it('fails incorrect defrost command and premature recovery', () => {
-    const command = harness('T03');
-    command.baseline();
-    command.simulator.defrost = true;
-    command.feed(STEP, { VALVE_CMD: 50 });
-    expect(command.workflow.run.status).toBe('FAIL');
+  it('fails if NORMAL telemetry returns before the allowed blackout duration', () => {
     const early = harness('T03');
     early.baseline();
     early.simulator.defrost = true;
-    early.until(STEP, STEP + 250);
-    early.feed(STEP + 500, { STATE: 'NORMAL', VALVE_CMD: 40 });
+    early.feed(STEP);
+    early.feed(STEP + DEMO_CRITERIA.defrost_duration_ms - DEMO_CRITERIA.defrost_tolerance_ms - 1, {
+      sample_received_at: new Date(epoch + STEP + DEMO_CRITERIA.defrost_duration_ms - DEMO_CRITERIA.defrost_tolerance_ms - 1).toISOString(),
+      STATE: 'NORMAL',
+    });
     expect(early.workflow.run.status).toBe('FAIL');
-    expect(early.workflow.run.reason).toContain('duration');
+    expect(early.workflow.run.reason).toContain('blackout duration');
   });
   it('fails when the defrost timer never completes', () => {
     const h = harness('T03');
     h.baseline();
     h.simulator.defrost = true;
-    h.until(STEP, DEFROST_END + 2250, { STATE: 'DEFROST', VALVE_CMD: 0 });
+    h.simulator.defrostDurationMs = DEMO_CRITERIA.defrost_duration_ms + DEMO_CRITERIA.defrost_tolerance_ms + 1000;
+    h.until(STEP, STEP + DEMO_CRITERIA.defrost_duration_ms + DEMO_CRITERIA.defrost_tolerance_ms + 250);
     expect(h.workflow.run.status).toBe('FAIL');
   });
   it('rejects a repeated defrost cycle during recovery', () => {
@@ -314,13 +312,16 @@ describe('T03 ordered defrost (one press = one cycle)', () => {
     repeated.simulator.defrost = true;
     repeated.until(STEP, DEFROST_END);
     expect(repeated.workflow.stage).toBe('RECOVERY');
-    repeated.feed(DEFROST_END + 250, { STATE: 'DEFROST', VALVE_CMD: 0 });
-    expect(repeated.workflow.run.status).toBe('FAIL');
+    repeated.simulator.defrost = false;
+    repeated.feed(DEFROST_END + 250);
+    repeated.simulator.defrost = true;
+    repeated.feed(DEFROST_END + 500);
+    expect(repeated.workflow.run.status).toBe('ERROR');
   });
 });
 
 describe('mock controller', () => {
-  it('uses the draft R513A dew table and -4 C / 2.25 bar(a) baseline', () => {
+  it('uses the provisional mock dew table and -4 C / 2.25 bar(a) baseline', () => {
     const sample = new Simulator().sample(epoch);
     expect(sample).toMatchObject({ T_SUCTION: -4, P_EVAP: 2.25, T_SAT: -10.01 });
     expect(sample.SH).toBeCloseTo(6.01, 9);
@@ -328,13 +329,15 @@ describe('mock controller', () => {
   it('does not retrigger a held request, and a fault overrides defrost', () => {
     const sim = new Simulator();
     sim.defrost = true;
-    expect(sim.sample(epoch).STATE).toBe('DEFROST');
+    const request = sim.sample(epoch);
+    expect(request).toMatchObject({ STATE: 'NORMAL', DEFROST_REQUEST: true });
+    expect(sim.sample(epoch + 1000)).toEqual(request);
     expect(sim.sample(epoch + 35000).STATE).toBe('NORMAL');
     expect(sim.sample(epoch + 40000).STATE).toBe('NORMAL');
     sim.defrost = false;
     sim.sample(epoch + 41000);
     sim.defrost = true;
-    expect(sim.sample(epoch + 42000).STATE).toBe('DEFROST');
+    expect(sim.sample(epoch + 42000).STATE).toBe('NORMAL');
     sim.fault = true;
     const sample = sim.sample(epoch + 42500);
     expect(sample.STATE).toBe('FAULT');
@@ -345,7 +348,7 @@ describe('mock controller', () => {
   it('clears an active defrost cycle when practice inputs are reset', () => {
     const sim = new Simulator();
     sim.defrost = true;
-    expect(sim.sample(epoch).STATE).toBe('DEFROST');
+    expect(sim.sample(epoch).STATE).toBe('NORMAL');
 
     sim.resetDefrost();
 

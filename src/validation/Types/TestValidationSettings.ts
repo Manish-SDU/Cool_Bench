@@ -34,11 +34,9 @@ export type TestValidationSettings = {
     };
 
     defrost: {
-        maximumEntryTimeMilliseconds: number;
+        maximumPowerdownEntryTimeMilliseconds: number;
         minimumDurationMilliseconds: number;
         maximumDurationMilliseconds: number;
-        valveOpeningPercent: number;
-        valveOpeningTolerancePercent: number;
         minimumRecoveryDurationMilliseconds: number;
     };
 };

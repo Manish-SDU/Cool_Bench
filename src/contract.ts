@@ -43,11 +43,9 @@ export interface Criteria {
   baseline_hold_ms: number;
   setup_timeout_ms: number;
   high_response_timeout_ms: number;
-  defrost_entry_timeout_ms: number;
+  powerdown_entry_timeout_ms: number;
   defrost_duration_ms: number;
   defrost_tolerance_ms: number;
-  defrost_valve_pct: number;
-  valve_tolerance_pct: number;
   recovery_hold_ms: number;
   max_sample_age_ms: number;
 }
@@ -113,8 +111,8 @@ function assertCriteria(value: unknown): asserts value is Criteria {
     'target_temperature_c', 'target_pressure_bar', 'temperature_tolerance_c', 'pressure_tolerance_bar',
     'sh_tolerance_k', 'normal_sh_min_k', 'normal_sh_max_k', 'valve_min_pct', 'valve_max_pct',
     'high_temperature_step_c', 'high_sh_increase_k', 'high_valve_increase_pct', 'baseline_hold_ms',
-    'setup_timeout_ms', 'high_response_timeout_ms', 'defrost_entry_timeout_ms', 'defrost_duration_ms', 'defrost_tolerance_ms',
-    'defrost_valve_pct', 'valve_tolerance_pct', 'recovery_hold_ms', 'max_sample_age_ms',
+    'setup_timeout_ms', 'high_response_timeout_ms', 'powerdown_entry_timeout_ms', 'defrost_duration_ms', 'defrost_tolerance_ms',
+    'recovery_hold_ms', 'max_sample_age_ms',
   ];
   for (const key of numericKeys) {
     if (typeof value[key] !== 'number' || !Number.isFinite(value[key])) throw new Error(`Invalid configuration ${key}.`);
@@ -139,9 +137,9 @@ export function parseCriteria(value: unknown): Criteria {
   assertCriteria(value);
   const config = value;
   if (config.valve_min_pct >= config.valve_max_pct || config.valve_max_pct > 100 ||
-      config.defrost_valve_pct > 100 || config.normal_sh_min_k >= config.normal_sh_max_k ||
+      config.normal_sh_min_k >= config.normal_sh_max_k ||
       config.baseline_hold_ms <= 0 || config.max_sample_age_ms <= 0 ||
-      config.recovery_hold_ms <= 0 || config.high_response_timeout_ms <= 0 || config.defrost_entry_timeout_ms <= 0 ||
+      config.recovery_hold_ms <= 0 || config.high_response_timeout_ms <= 0 || config.powerdown_entry_timeout_ms <= 0 ||
       config.setup_timeout_ms <= config.baseline_hold_ms || config.defrost_duration_ms <= config.defrost_tolerance_ms ||
       config.high_temperature_step_c <= 0 || config.high_sh_increase_k <= 0 || config.high_valve_increase_pct <= 0) {
     throw new Error('Configuration contains inconsistent limits or time windows.');
@@ -163,9 +161,7 @@ export function referenceTemperature(config: Criteria, pressure: number): number
   throw new Error('No reference interval.');
 }
 
-// R513A dew-point saturation points (zero-glide blend, Q = 1), -16 to -4 C in 1 K steps,
-// generated with CoolProp 8.0.0 (R513A.mix). Covers JP's 1.84-2.70 bar(a) simulation range.
-// Provisional until Mechatronics approves the reference table.
+// Provisional R513A mock-only points; do not use for live acceptance until the refrigerant is confirmed.
 export const R513A_DRAFT_POINTS: [number, number][] = [
   [1.783, -16], [1.855, -15], [1.93, -14], [2.006, -13], [2.085, -12], [2.167, -11], [2.251, -10],
   [2.337, -9], [2.425, -8], [2.517, -7], [2.611, -6], [2.707, -5], [2.807, -4],
@@ -175,15 +171,15 @@ export const R513A_DRAFT_POINTS: [number, number][] = [
 // The 20-80 % valve band is carried over from v0.1 until the control law is confirmed.
 // Unapproved: approval stays null, so live mode remains locked.
 export const DEMO_CRITERIA: Criteria = {
-  id: 'TEST-PARAMS-v0.4-DRAFT', baseline_id: 'Test Parameters v0.4 R513A (JP draft, 1 Nov 2026)', approval: null,
+  id: 'TEST-PARAMS-v0.4-DRAFT', baseline_id: 'Test Parameters v0.4 draft; refrigerant confirmation pending', approval: null,
   controller_app_version: 'synthetic-demo-1',
-  reference_id: 'R513A dew-point saturation table, CoolProp 8.0.0 - provisional, not approved',
+  reference_id: 'Provisional R513A mock reference only; final refrigerant confirmation pending',
   pressure_unit: 'bar(a)', reference_points: R513A_DRAFT_POINTS,
   target_temperature_c: -4, target_pressure_bar: 2.25, temperature_tolerance_c: 0.5,
   pressure_tolerance_bar: 0.1, sh_tolerance_k: 1, normal_sh_min_k: 4, normal_sh_max_k: 8,
   valve_min_pct: 20, valve_max_pct: 80, high_temperature_step_c: 5, high_sh_increase_k: 4,
   high_valve_increase_pct: 5, baseline_hold_ms: 3000, setup_timeout_ms: 10000,
-  high_response_timeout_ms: 5000, defrost_entry_timeout_ms: 2000,
+  high_response_timeout_ms: 5000, powerdown_entry_timeout_ms: 2000,
   defrost_duration_ms: 35000, defrost_tolerance_ms: 2000,
-  defrost_valve_pct: 0, valve_tolerance_pct: 0.5, recovery_hold_ms: 5000, max_sample_age_ms: 2000,
+  recovery_hold_ms: 5000, max_sample_age_ms: 2000,
 };

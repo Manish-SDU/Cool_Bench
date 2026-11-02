@@ -78,6 +78,27 @@ export class Workflow {
       this.finish('ERROR', error instanceof Error ? error.message : 'Invalid telemetry.', now);
       return;
     }
+    const receivedAt = Date.parse(sample.sample_received_at);
+    if (this.run.scenario === 'T03' && this.stage === 'RESPONSE' &&
+        now - receivedAt > this.run.config.max_sample_age_ms) {
+      this.applyProgress(this.progressService.observeTelemetryLoss(receivedAt, now), now);
+      return;
+    }
+    if (this.run.scenario === 'T03' && this.stage === 'DEFROST' &&
+        now - receivedAt > this.run.config.max_sample_age_ms) {
+      this.applyProgress(this.progressService.tick(now), now);
+      return;
+    }
+    const previousSample = this.run.samples.at(-1);
+    if (this.run.scenario === 'T03' && this.stage === 'RESPONSE' && previousSample &&
+        receivedAt - Date.parse(previousSample.sample_received_at) > this.run.config.max_sample_age_ms) {
+      const progress = this.progressService.observeTelemetryLoss(
+        Date.parse(previousSample.sample_received_at),
+        now,
+      );
+      this.applyProgress(progress, now);
+      if (progress.status === 'COMPLETED') return;
+    }
     const reading = this.readingProcessor.process(sample, now);
     const progress = this.progressService.addReading(reading, now);
     const previous = this.run.samples.at(-1);
@@ -99,7 +120,7 @@ export class Workflow {
     if (stage === 'STIMULUS') {
       message = this.run.scenario === 'T02'
         ? `Increase suction temperature by at least ${this.run.config.high_temperature_step_c} C. Keep pressure fixed.`
-        : 'Press the defrost request once. Holding it must not start a second cycle.';
+        : 'Press the defrost request once. The controller should stop reporting telemetry during defrost.';
     }
     if (stage !== this.stage) this.move(stage, now, message);
     else this.run.reason = message;

@@ -12,7 +12,7 @@ import { parseControlValue, recoveryGuide, sliderFill } from './guidance';
 const scenarios: { id: Scenario; name: string; description: string }[] = [
   { id: 'T01', name: 'Normal superheat', description: 'Check a steady baseline.' },
   { id: 'T02', name: 'High superheat', description: 'Check the valve response.' },
-  { id: 'T03', name: 'Defrost cycle', description: 'Check defrost and recovery.' },
+  { id: 'T03', name: 'Defrost power-down', description: 'Check telemetry blackout and NORMAL recovery.' },
 ];
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('Application root is missing.');
@@ -20,6 +20,7 @@ const benchIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 
 const topics: { id: string; question: string; answer: string }[] = [
   { id: 'superheat', question: 'Superheat', answer: 'SH = suction temperature minus saturation temperature. Saturation temperature comes from pressure and the refrigerant reference. The valve regulates this difference.' },
+  { id: 'refrigerant', question: 'Refrigerant reference', answer: 'The final refrigerant is still awaiting confirmation. Mock practice uses a provisional R513A reference only; it is not approved for live acceptance.' },
   { id: 'verdicts', question: 'Results', answer: 'PASS: all checks met. FAIL: valid data, wrong response. ERROR: the run could not be judged. ABORTED: cancelled. Mock results test this app, not the real controller.' },
   { id: 'valve', question: 'Valve command', answer: 'The requested valve opening, from 0 to 100%. It is not a measured position; the bench has no position sensor.' },
   { id: 'live', question: 'Going live', answer: 'Live mode needs Marks’s adapter, approved limits in config/acceptance.local.json, and hardware sign-off. This app reads telemetry only; physical inputs remain operator-controlled.' },
@@ -89,7 +90,7 @@ app.innerHTML = `
             <div class="control-group" data-guide-target="pressure"><div class="slider-label"><label for="pressure">Evaporating pressure</label><span class="value-editor" title="Type an exact value"><input id="pressure-value" type="number" min="1.84" max="2.70" step="0.01" value="2.25" required aria-label="Evaporating pressure in bar absolute" aria-describedby="pressure-error"><span aria-hidden="true">bar(a)</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
             <input id="pressure" type="range" min="1.84" max="2.70" step="0.01" value="2.25" aria-describedby="pressure-hint">
             <div class="range-ends"><span>1.84 bar(a)</span><span>2.70 bar(a)</span></div><p id="pressure-hint" class="action-hint" hidden></p><p id="pressure-error" class="value-error" role="status" hidden></p></div>
-            <label id="defrost-control" class="switch-row" data-guide-target="defrost" hidden><span>Defrost request<small id="defrost-hint">Only for T03. Switch on once when prompted. You can leave it on; it must not start a second cycle.</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
+            <label id="defrost-control" class="switch-row" data-guide-target="defrost" hidden><span>Defrost request<small id="defrost-hint">Only for T03. Switch on once when prompted. The test expects telemetry to stop, then return in NORMAL.</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
             <button id="reset-inputs" data-guide-target="reset" class="secondary-button reset-button" type="button">Reset all practice controls</button>
             <button id="open-simulations" class="simulations-button" type="button" aria-controls="simulation-panel" aria-expanded="false"><span>Optional problem simulations</span><span aria-hidden="true">&#8599;</span></button>
           </fieldset>
@@ -330,7 +331,7 @@ function renderWorkflow(): void {
   element('run-state').className = `state-badge ${workflow?.run.status.toLowerCase() ?? ''}`;
   const labels = selected === 'T01' ? ['Set inputs', 'Observe', 'Result']
     : selected === 'T02' ? ['Baseline', 'Raise temperature', 'Response', 'Result']
-      : ['Baseline', 'Request', 'Defrost', 'Recovery', 'Result'];
+      : ['Baseline', 'Request', 'Power-down', 'Recovery', 'Result'];
   const stage = workflow?.stage;
   let index = 0;
   if (stage === 'COMPLETE') index = labels.length - 1;
@@ -426,6 +427,21 @@ function renderHighlights(): void {
       cue = 'Your turn';
       action = selected === 'T02' ? 'Find slider' : 'Find switch';
       hints.temperature = `YOUR TURN / Raise by at least ${config.high_temperature_step_c} C. Keep pressure steady.`;
+    } else if (workflow.stage === 'RESPONSE' && selected === 'T03') {
+      targets = ['values'];
+      cue = 'Waiting for telemetry to stop during defrost';
+      observing = true;
+      action = 'View readings';
+    } else if (workflow.stage === 'DEFROST') {
+      targets = ['values'];
+      cue = 'Telemetry is expected to be unavailable during defrost';
+      observing = true;
+      action = 'View readings';
+    } else if (workflow.stage === 'RECOVERY' && selected === 'T03') {
+      targets = ['values'];
+      cue = 'Fresh NORMAL telemetry returned. Keep observing.';
+      observing = true;
+      action = 'View readings';
     } else if (workflow.stage === 'BASELINE') {
       if (Math.abs(simulator.temperature - config.target_temperature_c) > config.temperature_tolerance_c) targets.push('temperature');
       if (Math.abs(simulator.pressure - config.target_pressure_bar) > config.pressure_tolerance_bar) targets.push('pressure');
@@ -455,7 +471,9 @@ function renderHighlights(): void {
     if (visible) setText(`${id}-hint`, hints[id]!);
   }
   setText('defrost-hint', targets.includes('defrost')
-    ? workflow?.stage === 'BASELINE' ? 'BASELINE / Switch off to continue' : 'YOUR TURN / Switch on once'
+    ? workflow?.stage === 'BASELINE'
+      ? 'BASELINE / Switch off to continue'
+      : 'YOUR TURN / Switch on once; wait for telemetry to stop and return'
     : 'One press starts one T03 cycle');
   setText('guidance-cue', cue);
   element('guidance-row').hidden = targets.includes('operator') && cue === 'First, add your name';
@@ -484,7 +502,7 @@ function guidance(): [Scene, string, string] {
     const intro: Record<Scenario, string> = {
       T01: `Set ${c.target_temperature_c} C and ${c.target_pressure_bar} bar(a), with requests off. I’ll check the steady superheat.`,
       T02: 'Start at the baseline. I’ll tell you when to raise the temperature and watch the valve respond.',
-      T03: 'Start with requests off. I’ll tell you when to press Defrost request once and watch one complete cycle.',
+      T03: 'Start with requests off. I’ll tell you when to request defrost once, then check for a telemetry blackout and NORMAL recovery.',
     };
     return ['ready', `Let’s check ${selected === 'T03' ? 'defrost' : 'superheat'}.`, intro[selected]];
   }
@@ -502,12 +520,12 @@ function guidance(): [Scene, string, string] {
     BASELINE: [Math.abs(simulator.pressure - c.target_pressure_bar) > c.pressure_tolerance_bar && mode === 'MOCK' ? 'pressure' : 'waiting', 'Set it. Then hold steady.', `${c.target_temperature_c} C, ${c.target_pressure_bar} bar(a), requests off. Hold for ${c.baseline_hold_ms / 1000} seconds.`],
     STIMULUS: selected === 'T02'
       ? ['temperature', 'Turn up the temperature.', `Raise suction temperature by at least ${c.high_temperature_step_c} C. Keep pressure fixed.`]
-      : ['defrost', 'Request one defrost cycle.', 'Turn Defrost request on once. Leaving it on must not start a second cycle.'],
+      : ['defrost', 'Request one defrost cycle.', 'Turn Defrost request on once. The test expects telemetry to stop during defrost.'],
     RESPONSE: selected === 'T02'
       ? ['response', 'Watching the valve respond.', `Hold the inputs steady. The controller has ${c.high_response_timeout_ms / 1000} seconds to respond.`]
-      : ['waiting', 'Waiting for defrost.', `The controller has ${c.defrost_entry_timeout_ms / 1000} seconds to enter DEFROST.`],
-    DEFROST: ['defrost', 'Defrost is underway.', `Valve should stay at ${c.defrost_valve_pct}%. This phase should last about ${c.defrost_duration_ms / 1000} seconds.`],
-    RECOVERY: ['waiting', 'Back to normal.', `Don’t press Defrost again. I’m watching NORMAL for ${c.recovery_hold_ms / 1000} seconds to check recovery.`],
+      : ['waiting', 'Waiting for telemetry to stop.', `After the request, telemetry should stop within ${c.powerdown_entry_timeout_ms / 1000} seconds.`],
+    DEFROST: ['defrost', 'Controller telemetry is down.', `No fresh readings are expected during defrost. I’ll wait up to ${c.defrost_duration_ms / 1000} seconds for NORMAL telemetry to return.`],
+    RECOVERY: ['waiting', 'Back to normal.', `Fresh NORMAL telemetry returned. I’m watching it for ${c.recovery_hold_ms / 1000} seconds to check recovery.`],
   };
   return tips[workflow.stage] ?? ['repair', 'Check the run.', run.reason];
 }
@@ -546,7 +564,7 @@ function renderConfig(): void {
     <p>Reference: ${escape(config.reference_id)}. Pressure: ${escape(config.pressure_unit)}. App: ${escape(config.controller_app_version)}.</p>
     <p>${config.approval ? `Approved by ${escape(config.approval.approved_by)} at ${escape(config.approval.approved_at)}.` : 'All numerical criteria here are demonstration choices, not engineering-approved acceptance limits.'}</p>
     <p>T02: temperature step &ge; ${config.high_temperature_step_c} C, SH rise &ge; ${config.high_sh_increase_k} K, valve rise &ge; ${config.high_valve_increase_pct} percentage points within ${config.high_response_timeout_ms / 1000} s.</p>
-    <p>T03: enter DEFROST within ${config.defrost_entry_timeout_ms / 1000} s; ${config.defrost_duration_ms / 1000} s +/- ${config.defrost_tolerance_ms / 1000} s at ${config.defrost_valve_pct}% +/- ${config.valve_tolerance_pct} points; then ${config.recovery_hold_ms / 1000} s NORMAL observation with no repeated cycle.</p>
+    <p>T03: one defrost request; telemetry stops within ${config.powerdown_entry_timeout_ms / 1000} s, remains unavailable for ${config.defrost_duration_ms / 1000} s +/- ${config.defrost_tolerance_ms / 1000} s, then returns in NORMAL for ${config.recovery_hold_ms / 1000} s. No valve or temperature readings are judged during the blackout. This checks observable telemetry only, not that every component powered down.</p>
     <p>F01 fault verification is a separate manual test.</p>`;
 }
 

@@ -144,16 +144,29 @@ export class TestValidationService implements ITestValidationService {
 
     validateDefrost(readings: ControllerSample[]): TestValidationResult {
         const checks: TestValidationCheck[] = [];
-        const inputErrors = this.getInputErrors(readings, 3, checks);
+        const gaps = readings.flatMap((reading, index) => {
+            const previous = readings[index - 1];
+            return previous && reading.recordedAtMilliseconds !== null && previous.recordedAtMilliseconds !== null &&
+                reading.recordedAtMilliseconds - previous.recordedAtMilliseconds > this.settings.maximumReadingGapMilliseconds
+                ? [index] : [];
+        });
+        if (gaps.length !== 1) {
+            const reason = "T03 requires exactly one telemetry blackout between the request and recovery.";
+            this.addCheck(checks, "Telemetry blackout observed", [reason], "");
+            return { verdict: "ERROR", reasons: [reason], checks };
+        }
+        const blackoutIndex = gaps[0]!;
+        const inputErrors = this.getInputErrors(readings, 3, checks, new Set([blackoutIndex]));
         if (inputErrors.length > 0) return { verdict: "ERROR", reasons: inputErrors, checks };
 
         const samples = readings as ValidControllerSample[];
         const statusFailures = this.getControllerStatusFailures(samples, checks);
         if (statusFailures.length > 0) return { verdict: "FAIL", reasons: statusFailures, checks };
         const rules = this.settings.defrost;
-        const first = samples[0];
-        const last = samples[samples.length - 1];
-        if (!first || !last) return { verdict: "ERROR", reasons: ["No controller readings received."], checks };
+        const blackoutStart = samples[blackoutIndex - 1];
+        const recoveryFirst = samples[blackoutIndex];
+        const last = samples.at(-1);
+        if (!blackoutStart || !recoveryFirst || !last) return { verdict: "ERROR", reasons: ["The telemetry blackout boundary is missing."], checks };
 
         let requestIndex = -1;
         let requestCount = 0;
@@ -165,7 +178,7 @@ export class TestValidationService implements ITestValidationService {
             }
         }
         const requestReading = samples[requestIndex];
-        if (first.DEFROST_REQUEST || requestCount !== 1 || !requestReading) {
+        if (samples[0]?.DEFROST_REQUEST || requestCount !== 1 || !requestReading || requestIndex >= blackoutIndex) {
             this.addCheck(checks, "Single defrost request", ["Start with the defrost button released, then issue exactly one defrost request."], "");
             return { verdict: "ERROR", reasons: ["Start with the defrost button released, then issue exactly one defrost request."], checks };
         }
@@ -175,87 +188,68 @@ export class TestValidationService implements ITestValidationService {
         const setupErrors = this.getNormalSetupErrors(baseline, checks);
         if (setupErrors.length > 0) return { verdict: "ERROR", reasons: setupErrors, checks };
 
-        let defrostIndex = -1;
-        let recoveryIndex = -1;
-        for (const [index, reading] of samples.entries()) {
-            if (index < requestIndex) continue;
-            if (defrostIndex === -1 && reading.STATE === "DEFROST") {
-                defrostIndex = index;
-            } else if (defrostIndex !== -1 && reading.STATE === "NORMAL") {
-                recoveryIndex = index;
-                break;
-            }
-        }
         const requestTime = requestReading.recordedAtMilliseconds;
-        const defrostReading = samples[defrostIndex];
-        if (!defrostReading) {
-            if (last.recordedAtMilliseconds - requestTime < rules.maximumEntryTimeMilliseconds) {
-                this.addCheck(checks, "Defrost entry observation complete", ["Recording ended before the defrost-entry deadline. Keep recording."], "");
-                return { verdict: "ERROR", reasons: ["Recording ended before the defrost-entry deadline. Keep recording."], checks };
-            }
-            this.addCheck(checks, "Defrost entry deadline", ["The controller did not enter DEFROST after the request."], "");
-            return { verdict: "FAIL", reasons: ["The controller did not enter DEFROST after the request."], checks };
-        }
+        const entryTime = blackoutStart.recordedAtMilliseconds - requestTime;
+        const entryFailures = entryTime > rules.maximumPowerdownEntryTimeMilliseconds
+            ? ["Telemetry continued beyond the allowed power-down entry time."] : [];
+        this.addCheck(
+            checks,
+            "Power-down entry deadline",
+            entryFailures,
+            `The last fresh sample was ${entryTime} ms after the request; limit ${rules.maximumPowerdownEntryTimeMilliseconds} ms.`,
+        );
 
-        const defrostTime = defrostReading.recordedAtMilliseconds;
-        const entryFailures = defrostTime - requestTime > rules.maximumEntryTimeMilliseconds ? ["The controller entered DEFROST too late."] : [];
-        this.addCheck(checks, "Defrost entry deadline", entryFailures, `DEFROST entered in ${defrostTime - requestTime} ms; limit ${rules.maximumEntryTimeMilliseconds} ms.`);
-        const recoveryReading = samples[recoveryIndex];
-        if (!recoveryReading) {
-            if (last.recordedAtMilliseconds - defrostTime <= rules.maximumDurationMilliseconds) {
-                this.addCheck(checks, "Defrost observation complete", ["Recording ended before defrost recovery could be judged. Keep recording."], "");
-                return { verdict: "ERROR", reasons: ["Recording ended before defrost recovery could be judged. Keep recording."], checks };
-            }
-            this.addCheck(checks, "Defrost duration", ["The controller did not return to NORMAL within the allowed defrost duration."], "");
-            return { verdict: "FAIL", reasons: ["The controller did not return to NORMAL within the allowed defrost duration."], checks };
-        }
-
-        const recoveryTime = recoveryReading.recordedAtMilliseconds;
-        const duration = recoveryTime - defrostTime;
+        const duration = recoveryFirst.recordedAtMilliseconds - blackoutStart.recordedAtMilliseconds;
         const durationFailures = duration < rules.minimumDurationMilliseconds || duration > rules.maximumDurationMilliseconds
-            ? [`Defrost lasted ${duration} ms, outside the configured duration limits.`] : [];
-        this.addCheck(checks, "Defrost duration", durationFailures, `Defrost lasted ${duration} ms; allowed ${rules.minimumDurationMilliseconds}-${rules.maximumDurationMilliseconds} ms.`);
-        const observationErrors = last.recordedAtMilliseconds - recoveryTime < rules.minimumRecoveryDurationMilliseconds
-            ? ["Continue recording after the return to NORMAL to check recovery and detect repeated defrost cycles."] : [];
-        this.addCheck(checks, "Recovery observation duration", observationErrors, `NORMAL observed for ${last.recordedAtMilliseconds - recoveryTime} ms after defrost.`);
-        if (observationErrors.length > 0) {
-            return { verdict: "ERROR", reasons: ["Continue recording after the return to NORMAL to check recovery and detect repeated defrost cycles."], checks };
-        }
+            ? [`The telemetry blackout lasted ${duration} ms, outside the configured duration limits.`] : [];
+        this.addCheck(checks, "Telemetry blackout observed", [], "No fresh telemetry was received between the last pre-defrost sample and recovery.");
+        this.addCheck(
+            checks,
+            "Telemetry blackout duration",
+            durationFailures,
+            `No fresh telemetry was received for ${duration} ms; allowed ${rules.minimumDurationMilliseconds}-${rules.maximumDurationMilliseconds} ms.`,
+        );
 
-        const failures = this.getCalculationFailures(samples, checks);
-        failures.push(...this.getNormalBehaviourFailures(baseline, checks));
-        failures.push(...entryFailures, ...durationFailures);
-
-        const sequenceFailures: string[] = [];
-        const commandFailures: string[] = [];
-        for (const [index, reading] of samples.entries()) {
-            if (index >= defrostIndex && index < recoveryIndex) {
-                if (reading.STATE !== "DEFROST") sequenceFailures.push(`Reading ${index + 1}: expected DEFROST.`);
-                if (Math.abs(reading.VALVE_CMD - rules.valveOpeningPercent) > rules.valveOpeningTolerancePercent) {
-                    commandFailures.push(`Reading ${index + 1}: incorrect valve-opening command during DEFROST.`);
-                }
-            } else if (reading.STATE !== "NORMAL") {
-                sequenceFailures.push(`Reading ${index + 1}: expected NORMAL. A held button must not retrigger defrost.`);
-            }
-        }
-        failures.push(...this.addCheck(checks, "Defrost state sequence", sequenceFailures, "Observed NORMAL, one DEFROST interval, then NORMAL."));
-        failures.push(...this.addCheck(checks, "Defrost valve command", commandFailures, `DEFROST commands stayed at ${rules.valveOpeningPercent} +/- ${rules.valveOpeningTolerancePercent} percent.`));
-        const recovery = samples.slice(recoveryIndex);
-        failures.push(...this.getNormalBehaviourFailures(recovery, checks, "Recovery", false));
-        this.addCheck(checks, "Single defrost cycle", recovery.some(reading => reading.STATE === "DEFROST") ? ["A repeated defrost cycle was observed during recovery."] : [], "One request produced one cycle, including the recovery observation.");
-        const recoveryErrors: string[] = [];
-        for (const reading of recovery) {
-            const expectedSuperheat = reading.T_SUCTION - this.getReferenceTemperature(reading.P_EVAP)!;
-            if (expectedSuperheat < this.settings.normalSuperheat.minimumSuperheatKelvin || expectedSuperheat > this.settings.normalSuperheat.maximumSuperheatKelvin) {
-                recoveryErrors.push("Normal superheat conditions were not restored after defrost.");
-                break;
-            }
-        }
-        failures.push(...this.addCheck(checks, "Recovered input range", recoveryErrors, "The independent calculation confirms normal input conditions after defrost."));
+        const recovery = samples.slice(blackoutIndex);
+        const recoveryDuration = last.recordedAtMilliseconds - recoveryFirst.recordedAtMilliseconds;
+        const recoveryErrors = recoveryDuration < rules.minimumRecoveryDurationMilliseconds
+            ? ["Continue recording NORMAL telemetry after it returns to check recovery."] : [];
+        this.addCheck(
+            checks,
+            "Recovery observation duration",
+            recoveryErrors,
+            `NORMAL telemetry was observed for ${recoveryDuration} ms after it returned.`,
+        );
+        const recoveryStateFailures = recovery.flatMap((reading, index) =>
+            reading.STATE === "NORMAL" ? [] : [`Recovery reading ${index + 1}: expected NORMAL.`],
+        );
+        const repeatedCycleFailures = recovery.flatMap((reading, index) =>
+            reading.STATE === "DEFROST" ? [`Recovery reading ${index + 1}: a second DEFROST state was observed.`] : [],
+        );
+        this.addCheck(checks, "Recovery NORMAL state", recoveryStateFailures, "All returned controller readings remain in NORMAL.");
+        this.addCheck(checks, "No repeated cycle after recovery", repeatedCycleFailures, "No new DEFROST state was observed after telemetry returned.");
+        const calculationFailures = this.getCalculationFailures([...baseline, ...recovery], checks);
+        const baselineFailures = this.getNormalBehaviourFailures(baseline, checks);
+        const recoveryFailures = this.getNormalBehaviourFailures(recovery, checks, "Recovery", false);
+        const failures = [
+            ...entryFailures,
+            ...durationFailures,
+            ...recoveryErrors,
+            ...recoveryStateFailures,
+            ...repeatedCycleFailures,
+            ...calculationFailures,
+            ...baselineFailures,
+            ...recoveryFailures,
+        ];
         return { verdict: failures.length === 0 ? "PASS" : "FAIL", reasons: failures, checks };
     }
 
-    private getInputErrors(readings: ControllerSample[], minimumReadingCount: number, checks: TestValidationCheck[]): string[] {
+    private getInputErrors(
+        readings: ControllerSample[],
+        minimumReadingCount: number,
+        checks: TestValidationCheck[],
+        allowedGapIndexes: ReadonlySet<number> = new Set(),
+    ): string[] {
         if (readings.length === 0) {
             return this.addCheck(checks, "Readings available", ["No controller readings received."], "");
         }
@@ -303,7 +297,8 @@ export class TestValidationService implements ITestValidationService {
             const previous = samples[index - 1];
             if (previous) {
                 const gap = reading.recordedAtMilliseconds - previous.recordedAtMilliseconds;
-                if (gap <= 0 || gap > this.settings.maximumReadingGapMilliseconds || reading.receivedAtMilliseconds <= previous.receivedAtMilliseconds) {
+                if (gap <= 0 || (gap > this.settings.maximumReadingGapMilliseconds && !allowedGapIndexes.has(index)) ||
+                    reading.receivedAtMilliseconds <= previous.receivedAtMilliseconds) {
                     sequenceErrors.push(`Reading ${index + 1}: duplicate, out-of-order or missing readings.`);
                 }
             }
@@ -459,16 +454,15 @@ export class TestValidationService implements ITestValidationService {
             settings.maximumReadingGapMilliseconds, normal.minimumDurationMilliseconds,
             high.minimumTemperatureIncreaseKelvin, high.minimumSuperheatIncreaseKelvin,
             high.minimumValveOpeningIncreasePercent, high.maximumResponseTimeMilliseconds,
-            defrost.maximumEntryTimeMilliseconds,
+            defrost.maximumPowerdownEntryTimeMilliseconds,
             defrost.minimumDurationMilliseconds, defrost.maximumDurationMilliseconds,
             defrost.minimumRecoveryDurationMilliseconds,
         ];
         const nonnegativeSettings = [
             settings.maximumReadingAgeMilliseconds, settings.calculationToleranceKelvin,
             initial.temperatureToleranceCelsius, initial.pressureToleranceBar,
-            defrost.valveOpeningTolerancePercent,
         ];
-        const bounds = [initial.temperatureCelsius, initial.pressureBarAbsolute, normal.minimumSuperheatKelvin, normal.maximumSuperheatKelvin, normal.minimumValveOpeningPercent, normal.maximumValveOpeningPercent, defrost.valveOpeningPercent];
+        const bounds = [initial.temperatureCelsius, initial.pressureBarAbsolute, normal.minimumSuperheatKelvin, normal.maximumSuperheatKelvin, normal.minimumValveOpeningPercent, normal.maximumValveOpeningPercent];
         for (const value of positiveSettings) {
             if (!Number.isFinite(value) || value <= 0) return ["Test durations and required increases must be finite positive numbers."];
         }
@@ -482,8 +476,7 @@ export class TestValidationService implements ITestValidationService {
             normal.minimumValveOpeningPercent < 0 ||
             normal.maximumValveOpeningPercent > 100 ||
             normal.minimumValveOpeningPercent >= normal.maximumValveOpeningPercent ||
-            defrost.minimumDurationMilliseconds > defrost.maximumDurationMilliseconds ||
-            defrost.valveOpeningPercent < 0 || defrost.valveOpeningPercent > 100) {
+            defrost.minimumDurationMilliseconds > defrost.maximumDurationMilliseconds) {
             return ["Test range limits are reversed or outside their allowed bounds."];
         }
 

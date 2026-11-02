@@ -37,11 +37,9 @@ export function mapTestValidationSettings(criteria: Criteria, mode: Mode): TestV
             maximumResponseTimeMilliseconds: config.high_response_timeout_ms,
         },
         defrost: {
-            maximumEntryTimeMilliseconds: config.defrost_entry_timeout_ms,
+            maximumPowerdownEntryTimeMilliseconds: config.powerdown_entry_timeout_ms,
             minimumDurationMilliseconds: config.defrost_duration_ms - config.defrost_tolerance_ms,
             maximumDurationMilliseconds: config.defrost_duration_ms + config.defrost_tolerance_ms,
-            valveOpeningPercent: config.defrost_valve_pct,
-            valveOpeningTolerancePercent: config.valve_tolerance_pct,
             minimumRecoveryDurationMilliseconds: config.recovery_hold_ms,
         },
     };

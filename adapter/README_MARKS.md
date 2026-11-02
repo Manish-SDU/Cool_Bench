@@ -25,10 +25,22 @@ open point **A11**).
 | `SH` | K | superheat |
 | `VALVE_CMD` | 0 to 100 % | the valve *command* |
 | `STATE` | code 0/1/2/3 | mapped to INIT/NORMAL/DEFROST/FAULT for you |
-| `DEFROST_REQUEST`, `FAULT_REQUEST`, `SENSOR_VALID`, `ALARM_ACTIVE` | true/false | `DEFROST_REQUEST` is the raw button/input level. One press starts one cycle; holding it must not start another (JP's controller note). |
+| `DEFROST_REQUEST`, `FAULT_REQUEST`, `SENSOR_VALID`, `ALARM_ACTIVE` | true/false | `DEFROST_REQUEST` is the raw button/input level. One press starts one cycle; holding it must not start another. |
 | `APP_VERSION` | text | controller application version |
 
-If a value can't be read, return `None` for it. Never make one up.
+If a value can't be read during ordinary operation, return `None` for it. Never
+make one up.
+
+During T03, the controller is expected to stop reporting telemetry while it
+powers down for defrost. After the adapter has observed one rising defrost
+request, a read failure is therefore withheld instead of being published as
+`DISCONNECTED`; the local service retains the last timestamped sample so the
+app can measure the blackout. When reads resume in `NORMAL`, publish that fresh
+sample and clear the expected-power-down state. Read failures outside that
+window still publish `DISCONNECTED`; the guard expires at the configured maximum
+entry, blackout, and sample-age window if telemetry never returns. A PASS only confirms the observed
+telemetry blackout and normal recovery; it does not prove which hardware
+components powered down.
 
 ## How to test it
 
@@ -45,8 +57,8 @@ python adapter/marks_adapter.py          # real controller, once read_controller
 ```
 
 Open http://127.0.0.1:8765/api/telemetry and you should see your latest values
-updating. If the read fails, the adapter sends `DISCONNECTED` and the workflow
-gives ERROR (never PASS). That's intended.
+updating. If a read fails outside a requested defrost power-down, the adapter sends
+`DISCONNECTED` and the workflow gives ERROR (never PASS). That's intended.
 
 Work on your own branch (`git switch -c marks-adapter`) and only touch the
 `adapter/` folder, so we don't step on each other. Questions → ask me 🙂

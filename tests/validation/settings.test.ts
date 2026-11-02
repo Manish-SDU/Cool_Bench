@@ -54,9 +54,8 @@ it("maps the current app configuration, including reference, targets and timing 
         minimumValveOpeningIncreasePercent: 5, maximumResponseTimeMilliseconds: 5000,
     });
     assert.deepEqual(settings.defrost, {
-        maximumEntryTimeMilliseconds: 2000, minimumDurationMilliseconds: 33000,
-        maximumDurationMilliseconds: 37000, valveOpeningPercent: 0,
-        valveOpeningTolerancePercent: 0.5, minimumRecoveryDurationMilliseconds: 5000,
+        maximumPowerdownEntryTimeMilliseconds: 2000, minimumDurationMilliseconds: 33000,
+        maximumDurationMilliseconds: 37000, minimumRecoveryDurationMilliseconds: 5000,
     });
     assert.equal(settings.referenceName, config.reference_id);
     assert.equal(settings.calculationToleranceKelvin, config.sh_tolerance_k);
@@ -159,13 +158,11 @@ it("T02 checks pressure against its target, not peak-to-peak variation", () => {
 
 it("T03 passes with JP's defrost duration and recovery observation", () => {
     const samples = baseline();
-    const recoveryTime = stepTime + config.defrost_duration_ms;
-    for (let ms = stepTime; ms <= recoveryTime + config.recovery_hold_ms; ms += 250) {
-        samples.push(reading(ms, {
-            DEFROST_REQUEST: true,
-            STATE: ms < recoveryTime ? "DEFROST" : "NORMAL",
-            VALVE_CMD: ms < recoveryTime ? 0 : 40,
-        }));
+    samples.push(reading(stepTime, { DEFROST_REQUEST: true }));
+    samples.push(reading(stepTime + 250, { DEFROST_REQUEST: true, STATE: "DEFROST" }));
+    const recoveryTime = stepTime + 250 + config.defrost_duration_ms;
+    for (let ms = recoveryTime; ms <= recoveryTime + config.recovery_hold_ms; ms += 250) {
+        samples.push(reading(ms, { DEFROST_REQUEST: true, STATE: "NORMAL" }));
     }
     assert.equal(service.validateDefrost(samples).verdict, "PASS");
 });

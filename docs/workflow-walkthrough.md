@@ -106,7 +106,7 @@ export class Workflow {
     if (stage === 'STIMULUS') {
       message = this.run.scenario === 'T02'
         ? `Increase suction temperature by at least ${this.run.config.high_temperature_step_c} C. Keep pressure fixed.`
-        : 'Press the defrost request once. Holding it must not start a second cycle.';
+        : 'Press the defrost request once. The test expects telemetry to stop during defrost.';
     }
     if (stage !== this.stage) this.move(stage, now, message);
     else this.run.reason = message;
@@ -208,7 +208,7 @@ export class Workflow {
 | 99 | Selects the stage in which the operator must perform the requested action. |
 | 100 | Chooses the instruction according to the selected test. |
 | 101 | For T02, asks for the configured temperature increase while keeping pressure fixed. |
-| 102 | For T03, asks for one defrost request and explains the held-button behaviour. |
+| 102 | For T03, asks for one defrost request and explains that telemetry should stop during defrost. |
 | 103 | Ends the operator-action instruction branch. |
 | 104 | If the stage changed, updates it and records a transition event. |
 | 105 | If the stage stayed the same, updates only the instruction, avoiding an event on every poll. |
@@ -246,7 +246,7 @@ The first line compares reported SH with the value obtained from the two reporte
 
 The validator now returns verdict, reasons and actual individual checks. The progress service retains these outcomes and Workflow copies them into the existing UI/persistence format for both checkpoints and final results. Unperformed criteria are omitted. Persistence of test-window markers and observation timestamps remains the next task.
 
-Normal stage events describe stages returned to the app. One update can advance through an intermediate internal stage immediately, such as a request that enters DEFROST in the same packet. The original transport packets remain available as evidence.
+Normal stage events describe stages returned to the app. T03 enters its DEFROST stage only after telemetry becomes stale following the request; it then waits for a fresh NORMAL sample to begin recovery. The last fresh pre-blackout sample and first fresh recovery sample establish the measured gap.
 
 **Verification**
 

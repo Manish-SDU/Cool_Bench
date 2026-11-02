@@ -1,7 +1,7 @@
 # COOL-BENCH
 
 An operator app for the COOL-BENCH Alsmart refrigeration bench (SDU × Danfoss).
-It guides T01 Normal superheat, T02 High superheat, and T03 Defrost, then records
+It guides T01 Normal superheat, T02 High superheat, and T03 Defrost power-down, then records
 each run with a PASS, FAIL, ERROR, or ABORTED verdict.
 
 ## Requirements
@@ -25,9 +25,10 @@ Open <http://127.0.0.1:8765>. Stop the server with `Ctrl+C`.
 3. Follow the on-screen instructions and adjust the controls as prompted.
 
 Mock practice uses simulated readings and does not control real equipment. The
-defrost switch is used only for T03; switch it on once when prompted. You can
-leave it on, but it must not start a second cycle. Optional practice error
-controls can fail or stop a run; leave them off for normal practice.
+defrost switch is used only for T03; switch it on once when prompted. T03 checks
+that telemetry stops for the expected defrost interval and returns in NORMAL.
+It cannot confirm which equipment powered down. Optional practice error controls
+can fail or stop a run; leave them off for normal practice.
 
 The Run notebook lists completed runs and supports JSON or CSV downloads. You
 can search or filter runs, export the visible runs as JSON, or delete completed
@@ -44,10 +45,11 @@ in the evaporator, and the expansion valve controls superheat. The draft
 evaporating range is −15 to −5 °C; the team has not yet confirmed the final
 range. Below-zero operation can lead to frost, which motivates the defrost
 sequence (T03). The sensor-fault alarm matters because EU Regulation (EC)
-852/2004 requires an unbroken cold chain. The proposed refrigerant is R513A:
-A1, near-zero glide, GWP 631 (AR4), a medium-temperature replacement for R134a.
+852/2004 requires an unbroken cold chain. The final refrigerant has not yet been
+confirmed. The mock reference currently uses a provisional R513A candidate only;
+it is not an approved or final refrigerant choice.
 
-## Test values in use (draft v0.4, R513A)
+## Provisional mock values (draft v0.4; refrigerant confirmation pending)
 
 Mock practice now uses JP's draft
 [COOL-BENCH Test Parameters v0.4 – R513A Revision](https://docs.google.com/document/d/1d-QtQzfk8pB0gbC9qKqjvzeN9OTK9_tTBcfhF3Svi_I/edit)
@@ -63,16 +65,17 @@ These values are **not approved yet**, so live mode stays locked.
 | Normal SH band | 4–8 K (setpoint 6 K) |
 | Normal valve band | 20–80 % (carried over from v0.1; v0.4 leaves it to the control law) |
 | T02 step | +5 °C (−4 → +1 °C, SH ≈ 11 K); SH must rise ≥ 4 K and valve ≥ 5 points within 5 s |
-| T03 entry | DEFROST within 2 s of the request |
-| T03 defrost | 35 s ± 2 s at 0 % ± 0.5 points |
-| T03 recovery | 5 s in NORMAL with SH and valve back in band; no second cycle |
+| T03 power-down entry | No fresh telemetry within 2 s of the request |
+| T03 blackout | 35 s ± 2 s without fresh telemetry |
+| T03 recovery | 5 s of fresh NORMAL telemetry with SH and valve back in band |
 | Setup timeout | 10 s |
 | Max sample age | 2 s |
-| Refrigerant table | R513A dew point (Q = 1), CoolProp 8.0.0 `R513A.mix`, 1.783–2.807 bar(a) (−16 to −4 °C, 1 K steps) |
+| Refrigerant table | Provisional R513A mock-only dew-point table; replace after refrigerant confirmation and engineering approval |
 
 What changed in the app (v0.1 → v0.3):
 
-- Refrigerant table switched from R134a to the R513A dew-point table.
+- Mock reference table switched to a provisional R513A dew-point table; final
+  refrigerant confirmation is still pending.
 - Baseline moved from 8 °C / 2.93 bar(a) to −4 °C / 2.25 bar(a); the normal
   SH band moved from 6–10 K to 4–8 K.
 - The practice sliders now cover −15 to +10 °C and 1.84–2.70 bar(a), and reset
@@ -82,19 +85,19 @@ Open design and implementation questions:
 
 - The proposed 3 K low-SH and 12 K high-SH protection thresholds. v0.4 says
   they must be reviewed first and must not be treated as sensor faults.
-- T03 currently requires the temperature, pressure, saturation and superheat
-  readings throughout defrost and checks their calculations. Gustavo has
-  questioned whether those values are meaningful or available during defrost.
-  The team must agree on the required signals and test before this behavior
-  changes; a mock PASS does not resolve that question.
+- T03 now checks one defrost request, the expected telemetry blackout, and
+  fresh NORMAL telemetry returning within the draft duration, followed by a
+  recovery hold. It does not judge readings during the blackout or claim that
+  every component powered down. The timing and this external check still need
+  engineering approval; a mock PASS does not validate the controller.
 - Gustavo confirmed the reference examples are mathematically correct but
   cautioned that the T02 endpoint of about 11 K is not a realistic efficient
   operating condition. The team must confirm the transient test and limits.
 
 Still open before live mode:
 
-- Approved R513A reference table (source, version and dew-point choice signed
-  off by Mechatronics).
+- Final refrigerant confirmation and an approved independent reference table
+  (source, version and dew-point choice signed off by Mechatronics).
 - Verified PLC/app version ID (`controller_app_version`).
 - Sensor calibration and the adapter tag/address map from Marks.
 - Sign-off of the values above (`approval` in the config).

@@ -61,7 +61,7 @@ Line by line:
 11. getNormalBehaviourFailures checks state, request, the reported operating band and valve band. Its failure messages are added to failures.
 12. The return keeps the existing PASS/FAIL decision and now includes checks alongside reasons.
 
-Braces close the method or its return object. Blank lines only separate the groups visually. The T02 and T03 methods use the same collector pattern, adding their response and defrost criteria at the points where they are evaluated.
+Braces close the method or its return object. Blank lines only separate the groups visually. The T02 and T03 methods use the same collector pattern, adding their response and telemetry-blackout/recovery criteria at the points where they are evaluated.
 
 **3. Recording an individual outcome**
 
@@ -111,7 +111,7 @@ For example, Connection quality comes from comparing each supplied reading's tra
 
 The service records shared reading checks whenever addReading evaluates a packet. It also records the accepted baseline checks, and the real stage/timing checks when their observations occur. Each criterion has one row, not one row per polling cycle. Baseline and Recovery use different prefixes because they evaluate different periods.
 
-While T02 waits, observed increases can be recorded as passed. An increase that has not occurred is not declared a failed deadline in advance. When the response deadline actually expires, the engine records the missing increases, missing combined response and failed deadline. A request that never enters DEFROST does not receive invented green duration or recovery checks.
+While T02 waits, observed increases can be recorded as passed. An increase that has not occurred is not declared a failed deadline in advance. When the response deadline actually expires, the engine records the missing increases, missing combined response and failed deadline. T03 records blackout timing only after telemetry has stopped and recovery only after fresh NORMAL readings return; it does not invent readings or checks for the powered-down interval.
 
 **5. Completing a run**
 

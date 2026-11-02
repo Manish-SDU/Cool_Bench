@@ -33,11 +33,12 @@ function recording(method: keyof ITestValidationService): ControllerSample[] {
     if (method === "validateHighSuperheat") {
         samples.push(reading(stepTime, { T_SUCTION: 1, VALVE_CMD: 55 }));
     } else if (method === "validateDefrost") {
-        const recoveryTime = stepTime + config.defrost_duration_ms;
-        for (let ms = stepTime; ms <= recoveryTime + config.recovery_hold_ms; ms += 250) {
+        samples.push(reading(stepTime, { DEFROST_REQUEST: true }));
+        samples.push(reading(stepTime + 250, { DEFROST_REQUEST: true, STATE: "DEFROST" }));
+        const recoveryTime = stepTime + 250 + config.defrost_duration_ms;
+        for (let ms = recoveryTime; ms <= recoveryTime + config.recovery_hold_ms; ms += 250) {
             samples.push(reading(ms, {
-                DEFROST_REQUEST: true, STATE: ms < recoveryTime ? "DEFROST" : "NORMAL",
-                VALVE_CMD: ms < recoveryTime ? 0 : 40,
+                DEFROST_REQUEST: true, STATE: "NORMAL",
             }));
         }
     }

@@ -1,9 +1,9 @@
 {
   "id": "TEST-PARAMS-v0.4-DRAFT-REPLACE-BEFORE-LIVE",
-  "baseline_id": "Test Parameters v0.4 R513A (JP draft, 1 Nov 2026)",
+  "baseline_id": "Test Parameters v0.4 draft; refrigerant confirmation pending",
   "approval": null,
   "controller_app_version": "REPLACE_WITH_VERIFIED_CONTROLLER_APP_VERSION",
-  "reference_id": "R513A dew-point saturation table, CoolProp 8.0.0 - provisional, not approved",
+  "reference_id": "Provisional R513A mock reference only; final refrigerant confirmation pending",
   "pressure_unit": "bar(a)",
   "reference_points": [
     [1.783, -16], [1.855, -15], [1.93, -14], [2.006, -13], [2.085, -12], [2.167, -11], [2.251, -10],
@@ -24,11 +24,9 @@
   "baseline_hold_ms": 3000,
   "setup_timeout_ms": 10000,
   "high_response_timeout_ms": 5000,
-  "defrost_entry_timeout_ms": 2000,
+  "powerdown_entry_timeout_ms": 2000,
   "defrost_duration_ms": 35000,
   "defrost_tolerance_ms": 2000,
-  "defrost_valve_pct": 0,
-  "valve_tolerance_pct": 0.5,
   "recovery_hold_ms": 5000,
   "max_sample_age_ms": 2000
 }

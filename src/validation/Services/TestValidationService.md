@@ -16,7 +16,7 @@ Record the configured normal baseline first. Detect the temperature increase fro
 
 ## Defrost
 
-Record normal operation with the button released. Detect one request, then expect NORMAL -> DEFROST -> NORMAL. Check entry time, defrost duration, the defrost valve command and the return to normal control. Continue recording after recovery. Holding the button is allowed; starting another cycle from the same held request fails.
+Record normal operation with the button released, then detect one request. Because controller telemetry stops during defrost, T03 treats a stale interval after the request as the expected blackout; it does not judge temperatures, pressures or valve commands during that interval. Check that the blackout starts within the configured entry window, lasts within its configured duration, and is followed by fresh NORMAL telemetry for the recovery hold. This external check confirms only the observable telemetry gap and recovery; it does not prove which hardware components powered down. A second request seen after telemetry returns fails.
 
 ## Settings
 
@@ -31,9 +31,9 @@ The mode argument must be MOCK or LIVE. MOCK requires transport_quality = MOCK; 
 
 Both imports are available from the validation index. The mapper validates and copies the app configuration; it does not supply a second set of defaults. The service also copies its settings, so later changes to the original configuration do not change an existing service. Create a new service for a different configuration.
 
-Starting conditions, tolerances, normal bands, T02 increases and deadlines, and T03 timings all come from Criteria. The total defrost duration and tolerance become minimum/maximum durations. maximumReadingAgeMilliseconds and maximumReadingGapMilliseconds both use max_sample_age_ms, matching the existing Workflow. setupTimeoutMilliseconds also comes from Criteria and is used by TestProgressService. Approval remains the responsibility of the app; the mapper does not approve a draft or enable live mode.
+Starting conditions, tolerances, normal bands, T02 increases and deadlines, and T03 timings all come from Criteria. The power-down entry timeout and total blackout duration and tolerance become settings for the validator. maximumReadingAgeMilliseconds and maximumReadingGapMilliseconds both use max_sample_age_ms. The progress service allows stale readings only after one T03 request, then requires fresh NORMAL readings to return before the blackout deadline. setupTimeoutMilliseconds also comes from Criteria. Approval remains the responsibility of the app; the mapper does not approve a draft or enable live mode.
 
-The development configuration is labelled JP v0.4 (1 November 2026) and remains unapproved. The normal 20-80% valve band is still provisional; the mapper preserves the configured value. The 3 K / 12 K protection thresholds are not acceptance limits until the team confirms them.
+The development configuration is an unapproved mock draft. Its current R513A reference is provisional until the final refrigerant is confirmed; it must not be used for live acceptance. The normal 20-80% valve band is still provisional; the mapper preserves the configured value. The 3 K / 12 K protection thresholds are not acceptance limits until the team confirms them.
 
 The settings type explains the required durations, tolerances and ranges. The named pressure-temperature table must come from a separate agreed refrigerant reference. The service interpolates between neighbouring points and refuses to extrapolate outside the table. Missing or invalid settings produce ERROR; no example limits are silently used.
 
@@ -66,7 +66,7 @@ The processor, sample types and test service use these same names. The receipt/r
 - recordedAtMilliseconds: PC time when the application recorded that reading.
 - DEFROST_REQUEST: current status of the physical defrost-request input.
 
-Both times are milliseconds since Unix epoch, using the same PC clock. Their difference checks age at collection; the difference between neighbouring recorded times checks observation gaps. Neither timestamp should be refreshed when replaying old or cached data. The adapter is responsible for correctly reporting freshness and a lost connection. These timestamps do not prove that the controller itself is updating internally.
+Both times are milliseconds since Unix epoch, using the same PC clock. Their difference checks age at collection; the difference between neighbouring recorded times checks observation gaps. Neither timestamp should be refreshed when replaying old or cached data. During a requested T03 power-down, the adapter withholds expected read failures so the app can measure the last fresh sample to first fresh recovery sample. Outside that window, it reports lost connections normally. These timestamps do not prove that the controller itself is updating internally.
 
 STATE uses the document names INIT, NORMAL, DEFROST and FAULT. The adapter must normalize the verified controller codes to these names. A recording should contain the whole selected scenario. TestProgressService now collects it and decides when enough evidence exists; Workflow now forwards readings, ticks and cancellation to it and uses its stages and verdicts.
 
@@ -98,9 +98,9 @@ Call addReading when a processed reading arrives and tick regularly even when no
 - BASELINE collects the configured duration of consecutive correct starting inputs. Leaving the input range resets collection without extending the setup deadline. At least three distinct fresh readings are required.
 - T01 evaluates the accepted baseline. T02 and T03 then wait in STIMULUS for the operator action, with a separate setup timeout.
 - T02 enters RESPONSE only when the measured temperature increase is detected. It compares changes against the last accepted baseline reading and supports gradual knob adjustment before that step. An on-time successful response completes immediately without a hold.
-- T03 waits for DEFROST, observes its duration and command, then collects the full normal recovery observation. Holding the request is allowed; a second press is ERROR and an unsolicited repeated cycle is FAIL.
+- T03 observes a single request, then waits for telemetry to become stale and records that boundary as the start of the expected power-down. It times the gap to fresh NORMAL telemetry and collects the configured recovery hold. It does not validate readings during the blackout or prove that every component powered down.
 
-Missing, stale, malformed or out-of-order readings remain ERROR. Faults, alarms and out-of-bounds valve commands remain FAIL in these guided non-fault tests. Fresh data with no controller response before the deadline is FAIL. An operator who never establishes setup or performs the requested action receives ERROR. Incomplete setup, response observation or recovery is RUNNING while its applicable deadlines remain valid.
+Missing, stale, malformed or out-of-order readings remain ERROR outside the expected T03 blackout. Faults, alarms and out-of-bounds valve commands remain FAIL in these guided non-fault tests. Fresh data with no T02 response or T03 power-down before its deadline is FAIL. An operator who never establishes setup or performs the requested action receives ERROR. Incomplete setup, response observation or recovery is RUNNING while its applicable deadlines remain valid.
 
 getReadings returns a copy of the stored readings, including initial adjustments and the reading that caused a terminal data error. Repeated cached timestamps are checked for status/quality but do not count as fresh observations. Completed runs stop accepting readings; later tick, addReading or cancel calls preserve the final result.
 

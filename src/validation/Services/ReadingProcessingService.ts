@@ -1,0 +1,108 @@
+import { allowedQualities, allowedStates, booleanFields, numericalFields } from "../Constants/ReadingValidationConstants.js";
+import type { IReadingProcessingService } from "../Interfaces/IReadingProcessingService.js";
+import type { ControllerSample } from "../Types/ControllerSample.js";
+import type { RawReading } from "../Types/RawReading.js";
+
+export class ReadingProcessingService implements IReadingProcessingService {
+    process(
+        reading: unknown,
+        recordedAtMilliseconds = Date.now()
+    ): ControllerSample {
+        const sample: ControllerSample = {
+            T_SUCTION: null,
+            P_EVAP: null,
+            T_SAT: null,
+            SH: null,
+            VALVE_CMD: null,
+            STATE: null,
+            DEFROST_REQUEST: null,
+            FAULT_REQUEST: null,
+            SENSOR_VALID: null,
+            ALARM_ACTIVE: null,
+            APP_VERSION: null,
+            transport_quality: null,
+            receivedAtMilliseconds: null,
+            recordedAtMilliseconds: null,
+            readingValidationResult: {
+                valid: false,
+                errors: [],
+            },
+        };
+
+        const errors = sample.readingValidationResult.errors;
+
+        if (typeof reading !== "object" || reading === null || Array.isArray(reading)) {
+            errors.push("Reading must be a non-null object and cannot be an array.");
+            return sample;
+        }
+
+        const values: RawReading = { ...reading as RawReading };
+
+        if (Object.hasOwn(values, "sample_received_at")) {
+            const timestamp = values.sample_received_at;
+            const hasTimezone = typeof timestamp === "string" && /(Z|[+-]\d{2}:\d{2})$/.test(timestamp);
+            values.receivedAtMilliseconds = hasTimezone ? Date.parse(timestamp) : NaN;
+            values.recordedAtMilliseconds = recordedAtMilliseconds;
+        }
+
+        for (const field of numericalFields) {
+            if (!Object.hasOwn(values, field)) {
+                errors.push(`${field} is required.`);
+                continue;
+            }
+
+            const value = values[field];
+            if (typeof value !== "number" || !Number.isFinite(value)) {
+                errors.push(`${field} must be a finite number.`);
+                continue;
+            }
+
+            sample[field] = value;
+        }
+
+        if (!Object.hasOwn(values, "STATE")) {
+            errors.push("STATE is required.");
+        } else {
+            const state = allowedStates.find(allowedState => allowedState === values.STATE);
+
+            if (state === undefined) {
+                errors.push(`STATE must be one of: ${allowedStates.join(", ")}.`);
+            } else {
+                sample.STATE = state;
+            }
+        }
+
+        for (const field of booleanFields) {
+            if (!Object.hasOwn(values, field)) {
+                errors.push(`${field} is required.`);
+            } else if (typeof values[field] !== "boolean") {
+                errors.push(`${field} must be true or false.`);
+            } else {
+                sample[field] = values[field];
+            }
+        }
+
+        if (!Object.hasOwn(values, "transport_quality")) {
+            errors.push("transport_quality is required.");
+        } else {
+            const quality = allowedQualities.find(allowedQuality => allowedQuality === values.transport_quality);
+            if (quality === undefined) {
+                errors.push(`transport_quality must be one of: ${allowedQualities.join(", ")}.`);
+            } else {
+                sample.transport_quality = quality;
+            }
+        }
+
+        if (!Object.hasOwn(values, "APP_VERSION")) {
+            errors.push("APP_VERSION is required.");
+        } else if (typeof values.APP_VERSION !== "string" || !values.APP_VERSION.trim()) {
+            errors.push("APP_VERSION must be a non-empty string.");
+        } else {
+            sample.APP_VERSION = values.APP_VERSION.trim();
+        }
+
+        sample.readingValidationResult.valid = errors.length === 0;
+
+        return sample;
+    }
+}

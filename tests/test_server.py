@@ -1,9 +1,12 @@
 import copy
 import json
+import sqlite3
 import tempfile
 import threading
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -31,7 +34,7 @@ def run():
     }
 
 
-class StoreTests(unittest.TestCase):
+class StoreTestCase(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.directory = Path(self.temporary.name)
@@ -40,6 +43,8 @@ class StoreTests(unittest.TestCase):
     def tearDown(self):
         self.temporary.cleanup()
 
+
+class StoreTests(StoreTestCase):
     def test_atomic_save_and_terminal_immutability(self):
         value = run()
         self.store.save(value)
@@ -80,10 +85,11 @@ class StoreTests(unittest.TestCase):
 
     def test_write_failure_is_not_reported_as_saved(self):
         value = run()
-        with patch("server.app.os.replace", side_effect=OSError("Disk failure")):
-            with self.assertRaisesRegex(OSError, "Disk failure"):
+        with patch.object(self.store, "_write", side_effect=sqlite3.OperationalError("Disk failure")):
+            with self.assertRaisesRegex(sqlite3.Error, "Disk failure"):
                 self.store.save(value)
-        self.assertFalse(self.store.path(value["run_id"]).exists())
+        with self.assertRaises(FileNotFoundError):
+            self.store.get(value["run_id"])
         self.assertEqual(list(self.directory.glob("*.tmp")), [])
 
     def test_single_run_cannot_claim_integrated_official_acceptance(self):
@@ -101,9 +107,11 @@ class StoreTests(unittest.TestCase):
             self.store.save(value)
 
     def test_corrupt_existing_evidence_is_not_silently_ignored(self):
-        (self.directory / "broken.json").write_text("{", encoding="utf-8")
+        legacy = self.directory / "legacy"
+        legacy.mkdir()
+        (legacy / "broken.json").write_text("{", encoding="utf-8")
         with self.assertRaises(json.JSONDecodeError):
-            Store(self.directory)
+            Store(legacy)
 
     def test_only_completed_mock_runs_can_be_deleted(self):
         mock = run()
@@ -140,10 +148,109 @@ class StoreTests(unittest.TestCase):
         value = run()
         value.update(status="ERROR", ended_at="2026-10-23T10:00:03+00:00")
         self.store.save(value)
-        with patch.object(Path, "unlink", side_effect=OSError("Read-only disk")):
-            with self.assertRaisesRegex(OSError, "Read-only disk"):
-                self.store.delete_mock([value["run_id"]])
+        with closing(sqlite3.connect(self.store.database)) as connection, connection:
+            connection.execute("CREATE TRIGGER reject_delete BEFORE DELETE ON runs BEGIN SELECT RAISE(ABORT, 'Read-only disk'); END")
+        with self.assertRaisesRegex(sqlite3.Error, "Read-only disk"):
+            self.store.delete_mock([value["run_id"]])
         self.assertEqual(self.store.get(value["run_id"]), value)
+
+
+class SQLiteTests(StoreTestCase):
+    def test_all_final_statuses_persist_with_complete_evidence(self):
+        records = []
+        for status in ("PASS", "FAIL", "ERROR", "ABORTED"):
+            value = run()
+            value.update(status=status, ended_at="2026-10-23T10:00:03+00:00", reason="Saved " + status)
+            value["samples"] = [sample()]
+            value["checks"] = [{"name": "normal-state", "passed": status == "PASS", "reason": "Observed state"}]
+            value["events"] = [{"at": value["ended_at"], "stage": "COMPLETE", "message": status}]
+            self.store.save(value)
+            records.append(value)
+        restarted = Store(self.directory)
+        with closing(sqlite3.connect(restarted.database)) as connection, connection:
+            rows = connection.execute("SELECT status, evidence_json FROM runs").fetchall()
+        self.assertEqual(len(rows), 4)
+        self.assertEqual({row[0] for row in rows}, {"PASS", "FAIL", "ERROR", "ABORTED"})
+        for value in records:
+            self.assertEqual(restarted.get(value["run_id"]), value)
+        self.assertEqual(list(self.directory.glob("*.json")), [])
+
+    def test_legacy_import_keeps_originals_and_does_not_restore_deleted_runs(self):
+        legacy = self.directory / "legacy"
+        legacy.mkdir()
+        value = run()
+        value.update(status="PASS", ended_at="2026-10-23T10:00:03+00:00")
+        path = legacy / (value["run_id"] + ".json")
+        original = json.dumps(value).encode("utf-8")
+        path.write_bytes(original)
+        imported = Store(legacy)
+        self.assertEqual(imported.get(value["run_id"]), value)
+        self.assertEqual(path.read_bytes(), original)
+        imported.delete_mock([value["run_id"]])
+        restarted = Store(legacy)
+        self.assertEqual(restarted.summaries(), [])
+        self.assertEqual(path.read_bytes(), original)
+
+    def test_legacy_migration_is_atomic_and_can_be_retried(self):
+        legacy = self.directory / "legacy"
+        legacy.mkdir()
+        value = run()
+        value["run_id"] = "00000000-0000-0000-0000-000000000001"
+        value["samples"] = [sample()]
+        (legacy / (value["run_id"] + ".json")).write_text(json.dumps(value), encoding="utf-8")
+        broken = legacy / "broken.json"
+        broken.write_text("{", encoding="utf-8")
+        with self.assertRaises(json.JSONDecodeError):
+            Store(legacy)
+        broken.unlink()
+        restarted = Store(legacy)
+        recovered = restarted.get(value["run_id"])
+        self.assertEqual(recovered["status"], "ABORTED")
+        self.assertEqual(recovered["samples"], value["samples"])
+        self.assertEqual(len(restarted.summaries()), 1)
+
+    def test_failed_update_preserves_the_previous_checkpoint(self):
+        value = run()
+        value["samples"] = [sample()]
+        self.store.save(value)
+        with closing(sqlite3.connect(self.store.database)) as connection, connection:
+            connection.execute("CREATE TRIGGER reject_update BEFORE UPDATE ON runs BEGIN SELECT RAISE(ABORT, 'Write rejected'); END")
+        changed = {**value, "status": "PASS", "ended_at": "2026-10-23T10:00:03+00:00"}
+        with self.assertRaisesRegex(sqlite3.Error, "Write rejected"):
+            self.store.save(changed)
+        self.assertEqual(self.store.get(value["run_id"]), value)
+
+    def test_failed_batch_delete_rolls_back_the_whole_selection(self):
+        values = []
+        for _ in range(2):
+            value = run()
+            value.update(status="PASS", ended_at="2026-10-23T10:00:03+00:00")
+            self.store.save(value)
+            values.append(value)
+        with closing(sqlite3.connect(self.store.database)) as connection, connection:
+            connection.execute(f"CREATE TRIGGER reject_second_delete BEFORE DELETE ON runs WHEN OLD.run_id = '{values[1]['run_id']}' BEGIN SELECT RAISE(ABORT, 'Write rejected'); END")
+        with self.assertRaises(sqlite3.Error):
+            self.store.delete_mock([value["run_id"] for value in values])
+        for value in values:
+            self.assertEqual(self.store.get(value["run_id"]), value)
+
+    def test_competing_final_saves_cannot_overwrite_each_other(self):
+        value = run()
+        self.store.save(value)
+        barrier = threading.Barrier(2)
+
+        def save_final(status):
+            barrier.wait(timeout=3)
+            try:
+                self.store.save({**value, "status": status, "ended_at": "2026-10-23T10:00:03+00:00"})
+                return "saved"
+            except ValueError:
+                return "rejected"
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            results = list(executor.map(save_final, ("PASS", "FAIL")))
+        self.assertCountEqual(results, ["saved", "rejected"])
+        self.assertIn(self.store.get(value["run_id"])["status"], {"PASS", "FAIL"})
 
 
 class TelemetryTests(unittest.TestCase):
@@ -209,10 +316,11 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.request("/api/telemetry")[0], 200)
 
     def test_save_error_is_explicit_http_failure(self):
-        with patch.object(self.server.store, "save", side_effect=OSError("Read-only disk")):
-            status, body, _ = self.request("/api/runs", run())
-        self.assertEqual(status, 500)
-        self.assertIn("NOT saved", json.loads(body)["error"])
+        for error in (OSError("Read-only disk"), sqlite3.OperationalError("Database is locked")):
+            with self.subTest(error=error), patch.object(self.server.store, "save", side_effect=error):
+                status, body, _ = self.request("/api/runs", run())
+            self.assertEqual(status, 500)
+            self.assertIn("NOT saved", json.loads(body)["error"])
 
     def test_untrusted_web_origins_cannot_mutate_local_state(self):
         self.assertEqual(self.request("/api/telemetry", sample(), {"Origin": "https://example.invalid"})[0], 403)
@@ -242,11 +350,18 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.request(route, {"run_ids": [mock["run_id"]], "confirmed": True})[0], 404)
 
     def test_delete_api_surfaces_disk_errors(self):
-        with patch.object(self.server.store, "delete_mock", side_effect=OSError("Read-only disk")):
-            status, body, _ = self.request("/api/runs/delete-mock",
-                                           {"run_ids": [str(uuid.uuid4())], "confirmed": True})
+        for error in (OSError("Read-only disk"), sqlite3.OperationalError("Database is locked")):
+            with self.subTest(error=error), patch.object(self.server.store, "delete_mock", side_effect=error):
+                status, body, _ = self.request("/api/runs/delete-mock",
+                                               {"run_ids": [str(uuid.uuid4())], "confirmed": True})
+            self.assertEqual(status, 500)
+            self.assertIn("NOT completed", json.loads(body)["error"])
+
+    def test_database_read_failure_is_an_explicit_http_error(self):
+        with patch.object(self.server.store, "summaries", side_effect=sqlite3.DatabaseError("Database unavailable")):
+            status, body, _ = self.request("/api/runs")
         self.assertEqual(status, 500)
-        self.assertIn("NOT completed", json.loads(body)["error"])
+        self.assertIn("Local read failed", json.loads(body)["error"])
 
     def test_no_source_documents_or_parent_files_are_served(self):
         self.assertEqual(self.request("/")[0], 200)

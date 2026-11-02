@@ -4,33 +4,18 @@ import argparse
 import json
 import logging
 import math
-import os
-import threading
-import uuid
-from datetime import datetime, timezone
+import sqlite3
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from .run_store import Store, timestamp
+
 ROOT = Path(__file__).resolve().parent.parent
 LOG = logging.getLogger("cool_bench")
-STATUSES = {"RUNNING", "PASS", "FAIL", "ERROR", "ABORTED"}
 MAX_BODY = 8 * 1024 * 1024
-
-
-def utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
-def timestamp(value: Any) -> datetime:
-    if not isinstance(value, str):
-        raise ValueError("Expected a timezone-aware timestamp.")
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if parsed.tzinfo is None:
-        raise ValueError("Timestamp must include its timezone.")
-    return parsed
 
 
 def validate_sample(sample: Any) -> None:
@@ -52,134 +37,6 @@ def validate_sample(sample: Any) -> None:
         raise ValueError("Invalid transport_quality.")
     if not isinstance(sample.get("APP_VERSION"), str) or not sample["APP_VERSION"].strip():
         raise ValueError("Missing APP_VERSION.")
-
-
-def run_id(value: str) -> str:
-    try:
-        parsed = uuid.UUID(value)
-    except (ValueError, AttributeError) as exc:
-        raise ValueError("Run ID must be a UUID.") from exc
-    if str(parsed) != value:
-        raise ValueError("Use a canonical lowercase UUID.")
-    return value
-
-
-class Store:
-    def __init__(self, directory: Path) -> None:
-        self.directory = directory
-        self.directory.mkdir(parents=True, exist_ok=True)
-        self.lock = threading.Lock()
-        self.recover()
-
-    def path(self, identifier: str) -> Path:
-        return self.directory / f"{run_id(identifier)}.json"
-
-    def _write(self, path: Path, value: dict[str, Any]) -> None:
-        temporary = path.with_suffix(".tmp")
-        try:
-            with temporary.open("w", encoding="utf-8") as stream:
-                json.dump(value, stream, ensure_ascii=True, allow_nan=False, indent=2)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, path)
-        finally:
-            if temporary.exists():
-                temporary.unlink()
-
-    def recover(self) -> None:
-        for path in self.directory.glob("*.json"):
-            with path.open(encoding="utf-8") as stream:
-                run = json.load(stream)
-            if run.get("status") == "RUNNING":
-                run.update(status="ABORTED", official_acceptance=False, ended_at=utc_now(),
-                           reason="Local service restarted before this run completed.")
-                run["events"].append({
-                    "at": run["ended_at"], "stage": "COMPLETE", "message": run["reason"],
-                })
-                self._write(path, run)
-                LOG.warning("Recovered interrupted run %s as ABORTED", run["run_id"])
-
-    def get(self, identifier: str) -> dict[str, Any]:
-        with self.path(identifier).open(encoding="utf-8") as stream:
-            return json.load(stream)
-
-    def summaries(self) -> list[dict[str, Any]]:
-        keys = ("run_id", "scenario", "mode", "operator", "started_at", "ended_at", "status",
-                "reason", "official_acceptance")
-        with self.lock:
-            values = []
-            for path in self.directory.glob("*.json"):
-                with path.open(encoding="utf-8") as stream:
-                    item = json.load(stream)
-                values.append({key: item[key] for key in keys})
-        return sorted(values, key=lambda item: item["started_at"], reverse=True)
-
-    def save(self, value: Any) -> dict[str, Any]:
-        if not isinstance(value, dict):
-            raise ValueError("Run must be an object.")
-        for key in ("run_id", "operator", "workflow_version", "reason"):
-            if not isinstance(value.get(key), str) or not value[key].strip():
-                raise ValueError(f"Missing run field: {key}.")
-        path = self.path(value["run_id"])
-        if value.get("scenario") not in {"T01", "T02", "T03"} or value.get("mode") not in {"MOCK", "LIVE"}:
-            raise ValueError("Unknown scenario or mode.")
-        if value.get("status") not in STATUSES:
-            raise ValueError("Unknown run status.")
-        started = timestamp(value.get("started_at"))
-        if value["status"] != "RUNNING":
-            if timestamp(value.get("ended_at")) < started:
-                raise ValueError("Run cannot end before it starts.")
-        elif value.get("ended_at") is not None:
-            raise ValueError("Running evidence cannot have an end timestamp.")
-        if not isinstance(value.get("config"), dict):
-            raise ValueError("Run requires its immutable configuration.")
-        for key in ("samples", "checks", "events"):
-            if not isinstance(value.get(key), list):
-                raise ValueError(f"Run requires a {key} array.")
-        # Invalid input may be the reason for ERROR. Preserve such raw evidence rather
-        # than rejecting the result intended to document that input failure.
-        candidate = dict(value)
-        candidate["official_acceptance"] = False
-        with self.lock:
-            if path.exists():
-                old = self.get(value["run_id"])
-                for key in ("scenario", "mode", "operator", "started_at", "workflow_version", "config"):
-                    if old[key] != value[key]:
-                        raise ValueError(f"Run configuration is immutable: {key}.")
-                if old["status"] != "RUNNING":
-                    if old != candidate:
-                        raise ValueError("Completed evidence cannot be overwritten.")
-                    return old
-            self._write(path, candidate)
-        return candidate
-
-    def abort(self, identifier: str, reason: str) -> dict[str, Any]:
-        with self.lock:
-            value = self.get(identifier)
-            if value["status"] == "RUNNING":
-                value.update(status="ABORTED", reason=reason, ended_at=utc_now(), official_acceptance=False)
-                value["events"].append({"at": value["ended_at"], "stage": "COMPLETE", "message": reason})
-                self._write(self.path(identifier), value)
-            return value
-
-    def delete_mock(self, identifiers: Any) -> list[str]:
-        if not isinstance(identifiers, list) or not identifiers:
-            raise ValueError("Select at least one completed mock run.")
-        if any(not isinstance(identifier, str) for identifier in identifiers):
-            raise ValueError("Run IDs must be strings.")
-        paths = [self.path(identifier) for identifier in identifiers]
-        if len(set(identifiers)) != len(identifiers):
-            raise ValueError("Select each run only once.")
-        with self.lock:
-            # Validate the whole selection before touching any evidence.
-            for identifier in identifiers:
-                value = self.get(identifier)
-                if value["mode"] != "MOCK" or value["status"] not in STATUSES - {"RUNNING"}:
-                    raise ValueError("Only completed mock runs can be deleted. Live and active evidence is protected.")
-            for path in paths:
-                path.unlink()
-        LOG.info("Deleted %s completed mock run(s)", len(identifiers))
-        return identifiers
 
 
 class BenchServer(ThreadingHTTPServer):
@@ -256,7 +113,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             LOG.warning("Invalid GET request: %s", exc)
             self.respond(400, {"error": str(exc)})
-        except OSError as exc:
+        except (OSError, sqlite3.Error) as exc:
             LOG.exception("Could not read local data")
             self.respond(500, {"error": f"Local read failed: {exc}"})
 
@@ -311,7 +168,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.telemetry_error = f"Adapter published invalid telemetry: {exc}"
             LOG.warning("Rejected request: %s", exc)
             self.respond(400, {"error": str(exc)})
-        except OSError as exc:
+        except (OSError, sqlite3.Error) as exc:
             LOG.exception("Could not persist evidence")
             message = "Mock cleanup was NOT completed. Refresh the notebook before retrying" if route == "/api/runs/delete-mock" else "Evidence was NOT saved"
             self.respond(500, {"error": f"{message}: {exc}"})

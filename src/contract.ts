@@ -171,11 +171,11 @@ export const R513A_DRAFT_POINTS: [number, number][] = [
   [2.337, -9], [2.425, -8], [2.517, -7], [2.611, -6], [2.707, -5], [2.807, -4],
 ];
 
-// Draft values from "COOL-BENCH Test Parameters v0.3 - R513A Revision" (JP, 30 Oct 2026).
+// Draft values from "COOL-BENCH Test Parameters v0.4" (JP, 1 Nov 2026).
 // The 20-80 % valve band is carried over from v0.1 until the control law is confirmed.
 // Unapproved: approval stays null, so live mode remains locked.
 export const DEMO_CRITERIA: Criteria = {
-  id: 'TEST-PARAMS-v0.3-DRAFT', baseline_id: 'Test Parameters v0.3 R513A (JP draft, 30 Oct 2026)', approval: null,
+  id: 'TEST-PARAMS-v0.4-DRAFT', baseline_id: 'Test Parameters v0.4 R513A (JP draft, 1 Nov 2026)', approval: null,
   controller_app_version: 'synthetic-demo-1',
   reference_id: 'R513A dew-point saturation table, CoolProp 8.0.0 - provisional, not approved',
   pressure_unit: 'bar(a)', reference_points: R513A_DRAFT_POINTS,

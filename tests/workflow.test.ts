@@ -5,7 +5,7 @@ import { Workflow } from '../src/workflow';
 import { samplesCsv } from '../src/evidence';
 
 const epoch = Date.parse('2026-10-23T10:00:00Z');
-// Draft v0.3 values: 3 s baseline hold, 5 s T02 response, 2 s defrost entry, 35 +/- 2 s defrost, 5 s recovery.
+// Draft v0.4 values: 3 s baseline hold, 5 s T02 response, 2 s defrost entry, 35 +/- 2 s defrost, 5 s recovery.
 const BASE = DEMO_CRITERIA.baseline_hold_ms;
 const STEP = BASE + 250;
 const DEFROST_END = STEP + DEMO_CRITERIA.defrost_duration_ms;
@@ -36,7 +36,7 @@ describe('normalized contract and reference', () => {
     expect(() => referenceTemperature(DEMO_CRITERIA, 2.808)).toThrow('outside');
     expect(() => referenceTemperature(DEMO_CRITERIA, 1.782)).toThrow('outside');
   });
-  it('loads the unapproved JP draft v0.3 (R513A) parameters, so live mode stays locked', () => {
+  it('loads the unapproved JP draft v0.4 (R513A) parameters, so live mode stays locked', () => {
     expect(DEMO_CRITERIA).toMatchObject({
       approval: null, target_temperature_c: -4, target_pressure_bar: 2.25, sh_tolerance_k: 1,
       normal_sh_min_k: 4, normal_sh_max_k: 8, valve_min_pct: 20, valve_max_pct: 80,
@@ -111,11 +111,11 @@ describe('run lifecycle and quality gates', () => {
     const backwards = harness();
     backwards.feed(0);
     backwards.feed(250, { sample_received_at: new Date(epoch - 1).toISOString() });
-    expect(backwards.workflow.run.reason).toContain('Out-of-order');
+    expect(backwards.workflow.run.reason).toContain('out-of-order');
     const gap = harness();
     gap.feed(0);
     gap.feed(2001);
-    expect(gap.workflow.run.reason).toContain('gap');
+    expect(gap.workflow.run.reason).toContain('missing readings');
   });
   it('errors when no data arrives', () => {
     const h = harness();
@@ -139,23 +139,24 @@ describe('T01 normal superheat', () => {
     const h = harness();
     h.baseline();
     expect(h.workflow.run.status).toBe('PASS');
-    expect(h.workflow.run.checks).toHaveLength(4);
-    expect(h.workflow.run.checks.every(check => check.passed)).toBe(true);
+    expect(h.workflow.getProgress()).toMatchObject({ status: 'COMPLETED', result: { verdict: 'PASS' } });
     expect(h.workflow.run.official_acceptance).toBe(false);
   });
   it('accepts exact SH tolerance boundary and rejects just outside', () => {
     const boundary = harness();
-    boundary.until(0, BASE, { T_SAT: -10, SH: 7 });
+    const saturation = referenceTemperature(DEMO_CRITERIA, DEMO_CRITERIA.target_pressure_bar);
+    const expectedSuperheat = DEMO_CRITERIA.target_temperature_c - saturation;
+    boundary.until(0, BASE, { T_SAT: saturation, SH: expectedSuperheat + 1 });
     expect(boundary.workflow.run.status).toBe('PASS');
     const outside = harness();
-    outside.until(0, BASE, { T_SAT: -10, SH: 7.000001 });
+    outside.until(0, BASE, { T_SAT: saturation, SH: expectedSuperheat + 1.000001 });
     expect(outside.workflow.run.status).toBe('FAIL');
   });
   it('detects internally consistent but independently incorrect T_SAT and SH', () => {
     const h = harness();
     h.until(0, BASE, { T_SAT: -12, SH: 8 });
     expect(h.workflow.run.status).toBe('FAIL');
-    expect(h.workflow.run.checks.find(c => c.name === 'independent-reference')?.passed).toBe(false);
+    expect(h.workflow.run.reason).toContain('expected saturation temperature');
   });
   it('requires SH coherence even when each reported value is individually within reference tolerance', () => {
     const h = harness();
@@ -192,7 +193,7 @@ describe('T02 high superheat', () => {
     h.simulator.temperature = 1;
     h.feed(STEP);
     expect(h.workflow.run.status).toBe('PASS');
-    expect(h.workflow.run.checks.at(-1)?.name).toBe('opening-response');
+    expect(h.workflow.getProgress()).toMatchObject({ status: 'COMPLETED', result: { verdict: 'PASS' } });
   });
   it('fails a stuck valve only when the 5 s response deadline expires', () => {
     const h = harness('T02');
@@ -203,7 +204,7 @@ describe('T02 high superheat', () => {
     h.feed(STEP + 5250, { VALVE_CMD: 40 });
     expect(h.workflow.run.status).toBe('FAIL');
     expect(h.workflow.run.reason).toContain('deadline');
-    expect(h.workflow.run.checks.at(-1)?.name).toBe('response-time');
+    expect(h.workflow.getProgress()).toMatchObject({ status: 'COMPLETED', result: { verdict: 'FAIL' } });
   });
   it('accepts the response exactly at the deadline, not after', () => {
     const h = harness('T02');
@@ -245,8 +246,8 @@ describe('T03 ordered defrost (one press = one cycle)', () => {
     expect(h.workflow.run.status).toBe('RUNNING');
     h.feed(PASS_AT);
     expect(h.workflow.run.status).toBe('PASS');
-    expect(h.workflow.run.events.map(event => event.stage)).toEqual(['BASELINE', 'STIMULUS', 'RESPONSE', 'DEFROST', 'RECOVERY', 'COMPLETE']);
-    expect(h.workflow.run.checks.find(c => c.name === 'no-retrigger')?.reason).toContain('held');
+    expect(h.workflow.run.events.map(event => event.stage)).toEqual(['BASELINE', 'STIMULUS', 'DEFROST', 'RECOVERY', 'COMPLETE']);
+    expect(h.workflow.run.samples.at(-1)).toMatchObject({ STATE: 'NORMAL', DEFROST_REQUEST: true });
   });
   it('also passes when the request is a short pulse (one-shot request)', () => {
     const h = harness('T03');
@@ -256,7 +257,7 @@ describe('T03 ordered defrost (one press = one cycle)', () => {
     h.simulator.defrost = false;
     h.until(STEP + 250, PASS_AT);
     expect(h.workflow.run.status).toBe('PASS');
-    expect(h.workflow.run.checks.find(c => c.name === 'no-retrigger')?.reason).toContain('One request');
+    expect(h.workflow.run.samples.at(-1)).toMatchObject({ STATE: 'NORMAL', DEFROST_REQUEST: false });
   });
   it('returns ERROR when the request is pressed a second time during the check', () => {
     const h = harness('T03');
@@ -268,7 +269,7 @@ describe('T03 ordered defrost (one press = one cycle)', () => {
     h.simulator.defrost = true;
     h.feed(STEP + 500);
     expect(h.workflow.run.status).toBe('ERROR');
-    expect(h.workflow.run.reason).toContain('only once');
+    expect(h.workflow.run.reason).toContain('Only one');
   });
   it('fails when DEFROST is not entered within the 2 s entry limit', () => {
     const h = harness('T03');
@@ -278,7 +279,7 @@ describe('T03 ordered defrost (one press = one cycle)', () => {
     expect(h.workflow.run.status).toBe('RUNNING');
     h.feed(STEP + 2250, { STATE: 'NORMAL', VALVE_CMD: 40 });
     expect(h.workflow.run.status).toBe('FAIL');
-    expect(h.workflow.run.checks.at(-1)?.name).toBe('defrost-entry');
+    expect(h.workflow.getProgress()).toMatchObject({ status: 'COMPLETED', result: { verdict: 'FAIL' } });
   });
   it('does not mistake an unsolicited DEFROST state for an accepted request', () => {
     const h = harness('T03');

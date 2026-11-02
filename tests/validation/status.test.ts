@@ -1,0 +1,158 @@
+import assert from "node:assert/strict";
+import { it } from "vitest";
+import { DEMO_CRITERIA, referenceTemperature } from "../../src/contract.js";
+import {
+    mapTestValidationSettings, ReadingProcessingService, TestValidationService,
+    type ControllerSample, type ITestValidationService,
+} from "../../src/validation/index.js";
+
+const config = DEMO_CRITERIA;
+const epoch = Date.parse("2026-11-01T12:00:00Z");
+const processor = new ReadingProcessingService();
+const methods: Array<keyof ITestValidationService> = [
+    "validateNormalSuperheat", "validateHighSuperheat", "validateDefrost",
+];
+
+function reading(ms: number, overrides: Partial<ControllerSample> = {}): ControllerSample {
+    const temperature = overrides.T_SUCTION ?? config.target_temperature_c;
+    const saturation = referenceTemperature(config, config.target_pressure_bar);
+    return processor.process({
+        T_SUCTION: temperature, P_EVAP: config.target_pressure_bar,
+        T_SAT: saturation, SH: temperature - saturation, VALVE_CMD: 40,
+        STATE: "NORMAL", DEFROST_REQUEST: false, FAULT_REQUEST: false,
+        SENSOR_VALID: true, ALARM_ACTIVE: false, APP_VERSION: config.controller_app_version,
+        transport_quality: "MOCK", receivedAtMilliseconds: epoch + ms,
+        recordedAtMilliseconds: epoch + ms, ...overrides,
+    });
+}
+
+function recording(method: keyof ITestValidationService): ControllerSample[] {
+    const samples: ControllerSample[] = [];
+    for (let ms = 0; ms <= config.baseline_hold_ms; ms += 250) samples.push(reading(ms));
+    const stepTime = config.baseline_hold_ms + 250;
+    if (method === "validateHighSuperheat") {
+        samples.push(reading(stepTime, { T_SUCTION: 1, VALVE_CMD: 55 }));
+    } else if (method === "validateDefrost") {
+        const recoveryTime = stepTime + config.defrost_duration_ms;
+        for (let ms = stepTime; ms <= recoveryTime + config.recovery_hold_ms; ms += 250) {
+            samples.push(reading(ms, {
+                DEFROST_REQUEST: true, STATE: ms < recoveryTime ? "DEFROST" : "NORMAL",
+                VALVE_CMD: ms < recoveryTime ? 0 : 40,
+            }));
+        }
+    }
+    return samples;
+}
+
+it("maps quality from the explicitly selected mode and version from configuration", () => {
+    assert.equal(mapTestValidationSettings(config, "MOCK").expectedQuality, "MOCK");
+    const live = mapTestValidationSettings(config, "LIVE");
+    assert.equal(live.expectedQuality, "LIVE_VALID");
+    assert.equal(live.expectedControllerAppVersion, config.controller_app_version);
+    const changed = { ...config, controller_app_version: "new-controller-version" };
+    assert.equal(mapTestValidationSettings(changed, "LIVE").expectedControllerAppVersion, "new-controller-version");
+    assert.throws(() => Reflect.apply(mapTestValidationSettings, undefined, [config, "OTHER"]));
+    assert.throws(() => Reflect.apply(mapTestValidationSettings, undefined, [config]));
+    assert.equal(config.approval, null);
+});
+
+for (const method of methods) {
+    const mock = new TestValidationService(mapTestValidationSettings(config, "MOCK"));
+    const live = new TestValidationService(mapTestValidationSettings(config, "LIVE"));
+
+    it(`${method}: valid mock and live recordings pass with their matching quality`, () => {
+        const samples = recording(method);
+        assert.equal(mock[method](samples).verdict, "PASS");
+        for (const sample of samples) sample.transport_quality = "LIVE_VALID";
+        assert.equal(live[method](samples).verdict, "PASS");
+    });
+
+    for (const quality of ["STALE", "DISCONNECTED", "LIVE_VALID"] as const) {
+        it(`${method}: ${quality} is ERROR in mock mode even with fresh numeric data`, () => {
+            const samples = recording(method);
+            const sample = samples[samples.length - 1];
+            assert.ok(sample);
+            sample.transport_quality = quality;
+            const result = mock[method](samples);
+            assert.equal(result.verdict, "ERROR");
+            assert.ok(result.reasons.some(reason => reason.includes("transport quality")));
+        });
+    }
+
+    it(`${method}: mock data is ERROR in live mode`, () => {
+        assert.equal(live[method](recording(method)).verdict, "ERROR");
+    });
+
+    it(`${method}: invalid sensors are ERROR even when numeric values are present`, () => {
+        const samples = recording(method);
+        const sample = samples[samples.length - 1];
+        assert.ok(sample);
+        sample.SENSOR_VALID = false;
+        const result = mock[method](samples);
+        assert.equal(result.verdict, "ERROR");
+        assert.ok(result.reasons.some(reason => reason.includes("sensor readings")));
+    });
+
+    it(`${method}: a different controller version is ERROR`, () => {
+        const samples = recording(method);
+        const sample = samples[samples.length - 1];
+        assert.ok(sample);
+        sample.APP_VERSION = "different-version";
+        const result = mock[method](samples);
+        assert.equal(result.verdict, "ERROR");
+        assert.ok(result.reasons.some(reason => reason.includes("controller version")));
+    });
+
+    for (const field of ["ALARM_ACTIVE", "FAULT_REQUEST", "STATE"] as const) {
+        it(`${method}: ${field} indicates FAIL throughout the recording`, () => {
+            const original = recording(method);
+            for (const index of [0, Math.floor(original.length / 2), original.length - 1]) {
+                const samples = structuredClone(original);
+                const sample = samples[index];
+                assert.ok(sample);
+                if (field === "STATE") sample.STATE = "FAULT";
+                else sample[field] = true;
+                const result = mock[method](samples);
+                assert.equal(result.verdict, "FAIL");
+                assert.ok(result.reasons.some(reason => reason.includes("guided non-fault test")));
+            }
+        });
+    }
+
+    it(`${method}: data-quality errors take precedence over fault/alarm failures`, () => {
+        const samples = recording(method);
+        const sample = samples[0];
+        assert.ok(sample);
+        sample.ALARM_ACTIVE = true;
+        sample.FAULT_REQUEST = true;
+        sample.STATE = "FAULT";
+        sample.SENSOR_VALID = false;
+        assert.equal(mock[method](samples).verdict, "ERROR");
+    });
+
+    it(`${method}: missing or malformed status fields remain ERROR`, () => {
+        for (const field of ["SENSOR_VALID", "ALARM_ACTIVE", "FAULT_REQUEST", "APP_VERSION", "transport_quality"]) {
+            const samples = recording(method);
+            const sample = samples[0];
+            assert.ok(sample);
+            Reflect.deleteProperty(sample, field);
+            assert.equal(mock[method](samples).verdict, "ERROR");
+        }
+        const samples = recording(method);
+        const sample = samples[0];
+        assert.ok(sample);
+        Object.assign(sample, { ALARM_ACTIVE: "false" });
+        assert.equal(mock[method](samples).verdict, "ERROR");
+    });
+
+    it(`${method}: invalid expected quality or missing expected version is ERROR`, () => {
+        const invalidQuality = mapTestValidationSettings(config, "MOCK");
+        Object.assign(invalidQuality, { expectedQuality: "STALE" });
+        assert.equal(new TestValidationService(invalidQuality)[method](recording(method)).verdict, "ERROR");
+        for (const version of [undefined, "", "   "]) {
+            const settings = mapTestValidationSettings(config, "MOCK");
+            Object.assign(settings, { expectedControllerAppVersion: version });
+            assert.equal(new TestValidationService(settings)[method](recording(method)).verdict, "ERROR");
+        }
+    });
+}

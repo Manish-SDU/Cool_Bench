@@ -1,6 +1,6 @@
 {
-  "id": "TEST-PARAMS-v0.3-DRAFT-REPLACE-BEFORE-LIVE",
-  "baseline_id": "Test Parameters v0.3 R513A (JP draft, 30 Oct 2026)",
+  "id": "TEST-PARAMS-v0.4-DRAFT-REPLACE-BEFORE-LIVE",
+  "baseline_id": "Test Parameters v0.4 R513A (JP draft, 1 Nov 2026)",
   "approval": null,
   "controller_app_version": "REPLACE_WITH_VERIFIED_CONTROLLER_APP_VERSION",
   "reference_id": "R513A dew-point saturation table, CoolProp 8.0.0 - provisional, not approved",

@@ -38,13 +38,14 @@ A mock PASS demonstrates the workflow only; it does not validate the controller.
 
 ## Bench case
 
-The bench models a DX (direct expansion) cold room for chilled food (dairy,
-fresh meat, produce) at about +2 °C. The refrigerant evaporates directly in the
-evaporator, and the expansion valve controls superheat. The evaporator runs
-at −15 to −5 °C, so frost builds up; that is why the defrost sequence (T03) is
-tested. The sensor-fault alarm matters because EU Regulation (EC) 852/2004
-requires an unbroken cold chain. The refrigerant is R513A: A1, zero glide,
-GWP 631 (AR4), a medium-temperature replacement for R134a.
+The draft bench case models a DX (direct expansion) cold room for chilled food
+(dairy, fresh meat, produce) at about +2 °C. The refrigerant evaporates directly
+in the evaporator, and the expansion valve controls superheat. The draft
+evaporating range is −15 to −5 °C; the team has not yet confirmed the final
+range. Below-zero operation can lead to frost, which motivates the defrost
+sequence (T03). The sensor-fault alarm matters because EU Regulation (EC)
+852/2004 requires an unbroken cold chain. The proposed refrigerant is R513A:
+A1, near-zero glide, GWP 631 (AR4), a medium-temperature replacement for R134a.
 
 ## Test values in use (draft v0.4, R513A)
 
@@ -77,10 +78,18 @@ What changed in the app (v0.1 → v0.3):
 - The practice sliders now cover −15 to +10 °C and 1.84–2.70 bar(a), and reset
   to −4 °C / 2.25 bar(a). The mock valve law is centred on the 6 K setpoint.
 
-Not implemented yet (waiting for review):
+Open design and implementation questions:
 
 - The proposed 3 K low-SH and 12 K high-SH protection thresholds. v0.4 says
   they must be reviewed first and must not be treated as sensor faults.
+- T03 currently requires the temperature, pressure, saturation and superheat
+  readings throughout defrost and checks their calculations. Gustavo has
+  questioned whether those values are meaningful or available during defrost.
+  The team must agree on the required signals and test before this behavior
+  changes; a mock PASS does not resolve that question.
+- Gustavo confirmed the reference examples are mathematically correct but
+  cautioned that the T02 endpoint of about 11 K is not a realistic efficient
+  operating condition. The team must confirm the transient test and limits.
 
 Still open before live mode:
 

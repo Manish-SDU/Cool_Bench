@@ -10,24 +10,51 @@ Only read_controller() needs real work. Never write to the controller from here.
 """
 
 import argparse
+from itertools import count
 import json
+from multiprocessing import connection
 import random
 import time
 from datetime import datetime, timezone
 from urllib.request import Request, urlopen
+from pymodbus.client import ModbusTcpClient
+from pymodbus import (FramerType, ModbusException, pymodbus_apply_logging_config)
+
+
+
+
+CONTROLLER_HOST = "127.0.0.1" # IP address of the Modbus TCP controller
+CONTROLLER_PORT = 502 # Usual Modbus TCP port; We can change if it is an incorrect port.
+UNIT_ID = 255  # Modbus unit ID of the controller
 
 SERVICE = "http://127.0.0.1:8765/api/telemetry"
 PERIOD_S = 0.5
 STATE_CODES = {0: "INIT", 1: "NORMAL", 2: "DEFROST", 3: "FAULT"}  # provisional, baseline v0.2 section 3
 
+def read_registers(host, port, count, address, framer = FramerType.SOCKET) -> list[int]:
+    """Read registers from the Modbus TCP controller and return a list of values."""
+    client = ModbusTcpClient(host= host, port=port, timeout=2)
+    if not client.connect():
+        raise ConnectionError(f"Failed to connect to Modbus server at {host}:{port}")
+    try:
+       rr = client.read_holding_registers(address=address, count=count, device_id=255)
+       if rr.isError():
+           raise IOError(f"Modbus read error: {address}:{rr}")
+       return rr.registers
+    except ModbusException as e:
+        raise ConnectionError(f"Modbus failure at host {address}:{rr} ") from e
+    finally:
+        client.close()
 
-def read_controller() -> dict:
-    """TODO (Marks): read the real controller via Modbus or MQTT and return raw values.
+def read_controller(host, port) -> dict:
+    #"""TODO (Marks): read the real controller via Modbus or MQTT and return raw values.
+    #
+    #Return engineering units already scaled: temperatures in C, pressure in bar(a),
+    #SH in K, valve command in 0-100 %, state as the raw integer code, flags as bools.
+    #Raise an exception if the read fails; the loop then publishes DISCONNECTED.
+    #"""
+    regs = read_registers(host, port, 6000, 1)
 
-    Return engineering units already scaled: temperatures in C, pressure in bar(a),
-    SH in K, valve command in 0-100 %, state as the raw integer code, flags as bools.
-    Raise an exception if the read fails; the loop then publishes DISCONNECTED.
-    """
     raise NotImplementedError("Implement the Modbus/MQTT read here.")
 
 
@@ -70,14 +97,24 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--fake", action="store_true", help="publish synthetic values labelled MOCK")
     parser.add_argument("--service", default=SERVICE, help="workflow telemetry URL")
+    parser.add_argument("--host", default=CONTROLLER_HOST, help="Modbus TCP host")
+    parser.add_argument("--port", type=int, default=CONTROLLER_PORT, help="Modbus TCP port")
+    parser.add_argument("--id", action="store_true", help = "read the controller app ID once, print it, and exit")
     args = parser.parse_args()
+
+    if args.id:
+        regs = read_registers(args.host, args.port, 6000, 2)
+        print(f"Connected to {args.host}:{args.port}")
+        print(f"Raw registers at 6000: {regs}")
+        return
+
     print(f"Publishing to {args.service} every {PERIOD_S}s. Ctrl+C to stop.")
     while True:
         try:
             sample = normalize(fake_controller(), "MOCK") if args.fake else normalize(read_controller(), "LIVE_VALID")
         except Exception as exc:  # any read failure must be visible, never a silent old value
             print(f"Read failed: {exc}")
-            sample = normalize(None, "DISCONNECTED")
+            sample = normalize(read_controller(args.host, args.port), "LIVE_VALID")
         try:
             publish(sample, args.service)
         except OSError as exc:

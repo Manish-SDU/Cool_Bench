@@ -106,7 +106,7 @@ export class Workflow {
     if (stage === 'STIMULUS') {
       message = this.run.scenario === 'T02'
         ? `Increase suction temperature by at least ${this.run.config.high_temperature_step_c} C. Keep pressure fixed.`
-        : 'Press the defrost request once. The test expects telemetry to stop during defrost.';
+        : 'Press the defrost request once. Expect DEFROST with a 0% valve command and continuous telemetry.';
     }
     if (stage !== this.stage) this.move(stage, now, message);
     else this.run.reason = message;
@@ -208,7 +208,7 @@ export class Workflow {
 | 99 | Selects the stage in which the operator must perform the requested action. |
 | 100 | Chooses the instruction according to the selected test. |
 | 101 | For T02, asks for the configured temperature increase while keeping pressure fixed. |
-| 102 | For T03, asks for one defrost request and explains that telemetry should stop during defrost. |
+| 102 | For T03, asks for one defrost request and explains the powered-on DEFROST and 0% valve command expectation. |
 | 103 | Ends the operator-action instruction branch. |
 | 104 | If the stage changed, updates it and records a transition event. |
 | 105 | If the stage stayed the same, updates only the instruction, avoiding an event on every poll. |
@@ -246,10 +246,10 @@ The first line compares reported SH with the value obtained from the two reporte
 
 The validator now returns verdict, reasons and actual individual checks. The progress service retains these outcomes and Workflow copies them into the existing UI/persistence format for both checkpoints and final results. Unperformed criteria are omitted. Persistence of test-window markers and observation timestamps remains the next task.
 
-Normal stage events describe stages returned to the app. T03 enters its DEFROST stage only after telemetry becomes stale following the request; it then waits for a fresh NORMAL sample to begin recovery. The last fresh pre-blackout sample and first fresh recovery sample establish the measured gap.
+Normal stage events describe stages returned to the app. T03 enters its DEFROST stage on the first fresh sample reporting DEFROST after one request, checks the 0% valve command throughout, and begins recovery on the first fresh NORMAL sample. These state boundaries establish the duration; gaps and stale readings remain ERROR. SH calculations are checked in baseline and recovery, not during DEFROST. New runs record workflow version 1.2.0 so historical blackout evidence remains distinguishable.
 
 **Verification**
 
-Strict TypeScript checking covers all application source files and the workflow/validation test sources. Mock regression cases are executed through the Node test runner; a temporary assertion adapter runs the existing Vitest-style workflow cases because project dependencies are not installed. This is not a claim that npm test or a browser session was run.
+`npm test` runs the Vitest workflow/validation regressions, including powered-on T03, 0% commands, duration boundaries, telemetry errors and recovery. `npm run build` runs strict TypeScript checking and the production build. `npm run test:python` covers adapter failures and the SQLite evidence store.
 
-A separate check saves T01/T02/T03 PASS and FAIL/ERROR/ABORTED workflow results through the real SQLite store in a temporary workspace directory, restarts the store and verifies that every result, setting and reading survives unchanged. No real bench data or project database is touched by these checks.
+The Python tests save powered-on T03-shaped PASS/FAIL/ERROR/ABORTED fixtures through the real SQLite store in a temporary directory, restart the store and verify that settings, readings, checks and events survive unchanged. These are synthetic storage fixtures, not live controller runs. No real bench data or project database is touched.

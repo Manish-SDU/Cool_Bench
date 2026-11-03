@@ -1,7 +1,7 @@
 # COOL-BENCH
 
 An operator app for the COOL-BENCH Alsmart refrigeration bench (SDU × Danfoss).
-It guides T01 Normal superheat, T02 High superheat, and T03 Defrost power-down, then records
+It guides T01 Normal superheat, T02 High superheat, and T03 Defrost sequence, then records
 each run with a PASS, FAIL, ERROR, or ABORTED verdict.
 
 ## Requirements
@@ -26,8 +26,8 @@ Open <http://127.0.0.1:8765>. Stop the server with `Ctrl+C`.
 
 Mock practice uses simulated readings and does not control real equipment. The
 defrost switch is used only for T03; switch it on once when prompted. T03 checks
-that telemetry stops for the expected defrost interval and returns in NORMAL.
-It cannot confirm which equipment powered down. Optional practice error controls
+NORMAL → DEFROST → NORMAL with fresh telemetry throughout and a 0% valve command
+during DEFROST. It checks reported commands, not physical valve movement. Optional practice error controls
 can fail or stop a run; leave them off for normal practice.
 
 The Run notebook lists completed runs and supports JSON or CSV downloads. You
@@ -55,7 +55,10 @@ Mock practice now uses JP's draft
 [COOL-BENCH Test Parameters v0.4 – R513A Revision](https://docs.google.com/document/d/1d-QtQzfk8pB0gbC9qKqjvzeN9OTK9_tTBcfhF3Svi_I/edit)
 and the
 [controller behaviour note](https://docs.google.com/document/d/1w6wRX0-cEqg_7jXPjQ9KqcxbOCoA_yQRefZY0vL1Wws/edit).
-These values are **not approved yet**, so live mode stays locked.
+T03 follows JP's powered-on proposal (3 November): Alsmart stays on, suspends
+normal SH control, and reports DEFROST with a 0% valve command. This supersedes
+the earlier telemetry-blackout assumption. These values and the final behaviour
+are **not approved yet**, so live mode stays locked.
 
 | Value | Draft v0.4 |
 | --- | --- |
@@ -65,8 +68,9 @@ These values are **not approved yet**, so live mode stays locked.
 | Normal SH band | 4–8 K (setpoint 6 K) |
 | Normal valve band | 20–80 % (carried over from v0.1; v0.4 leaves it to the control law) |
 | T02 step | +5 °C (−4 → +1 °C, SH ≈ 11 K); SH must rise ≥ 4 K and valve ≥ 5 points within 5 s |
-| T03 power-down entry | No fresh telemetry within 2 s of the request |
-| T03 blackout | 35 s ± 2 s without fresh telemetry |
+| T03 entry | DEFROST within 2 s of one new request |
+| T03 sequence | 35 s ± 2 s in DEFROST, then NORMAL; fresh telemetry throughout |
+| T03 valve command | Exactly 0% on every observed DEFROST sample |
 | T03 recovery | 5 s of fresh NORMAL telemetry with SH and valve back in band |
 | Setup timeout | 10 s |
 | Max sample age | 2 s |
@@ -85,11 +89,14 @@ Open design and implementation questions:
 
 - The proposed 3 K low-SH and 12 K high-SH protection thresholds. v0.4 says
   they must be reviewed first and must not be treated as sensor faults.
-- T03 now checks one defrost request, the expected telemetry blackout, and
-  fresh NORMAL telemetry returning within the draft duration, followed by a
-  recovery hold. It does not judge readings during the blackout or claim that
-  every component powered down. The timing and this external check still need
-  engineering approval; a mock PASS does not validate the controller.
+- T03 now checks one request, NORMAL → DEFROST → NORMAL, 35 s ± 2 s in
+  DEFROST, a 0% valve command throughout, and 5 s of NORMAL recovery with SH
+  and valve back in band. SH calculations and normal bands are not evaluated
+  during DEFROST. The existing telemetry schema still requires finite sensor
+  fields, valid sensors, version, quality and fresh timestamps throughout.
+  Missing/stale/disconnected data gives ERROR, not an expected blackout.
+  JP/Matús must confirm the final behaviour and limits against Alsmart; a mock
+  PASS does not validate the controller or physical valve movement.
 - Gustavo confirmed the reference examples are mathematically correct but
   cautioned that the T02 endpoint of about 11 K is not a realistic efficient
   operating condition. The team must confirm the transient test and limits.
@@ -112,6 +119,10 @@ Live mode remains locked until all of the following are ready:
    [config/acceptance.example.json](config/acceptance.example.json) (it holds the
    draft v0.4 values), replace anything that changes during review, and
    complete the approval details.
+   T03 uses `defrost_entry_timeout_ms` instead of the old
+   `powerdown_entry_timeout_ms`; update any local configuration before use.
+   New runs record workflow version `1.2.0`; historical blackout-run evidence
+   is retained unchanged and must not be presented as a powered-on T03 result.
 3. Hardware approval for power-up.
 
 Progress is tracked in the

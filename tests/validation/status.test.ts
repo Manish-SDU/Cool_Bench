@@ -26,6 +26,39 @@ function reading(ms: number, overrides: Partial<ControllerSample> = {}): Control
     });
 }
 
+it("completed T03 recordings reject nonzero commands, repeated cycles and telemetry gaps", () => {
+    const validator = new TestValidationService(mapTestValidationSettings(config, "MOCK"));
+    const original = recording("validateDefrost");
+    const defrostIndex = original.findIndex(sample => sample.STATE === "DEFROST");
+    const recoveryIndex = original.findIndex((sample, index) => index > defrostIndex && sample.STATE === "NORMAL");
+    assert.ok(defrostIndex > 0 && recoveryIndex > defrostIndex);
+    const command = structuredClone(original);
+    command[defrostIndex]!.VALVE_CMD = 0.000001;
+    assert.equal(validator.validateDefrost(command).verdict, "FAIL");
+    const repeated = structuredClone(original);
+    repeated[recoveryIndex + 1]!.STATE = "DEFROST";
+    repeated[recoveryIndex + 1]!.VALVE_CMD = 0;
+    assert.equal(validator.validateDefrost(repeated).verdict, "FAIL");
+    const gap = structuredClone(original);
+    gap.splice(defrostIndex + 1, 9);
+    assert.equal(validator.validateDefrost(gap).verdict, "ERROR");
+});
+
+it("completed T03 recordings skip SH control calculations only during DEFROST", () => {
+    const validator = new TestValidationService(mapTestValidationSettings(config, "MOCK"));
+    const samples = recording("validateDefrost");
+    for (const sample of samples) {
+        if (sample.STATE === "DEFROST") {
+            sample.T_SUCTION = 5;
+            sample.T_SAT = 99;
+            sample.SH = 99;
+        }
+    }
+    assert.equal(validator.validateDefrost(samples).verdict, "PASS");
+    samples.at(-1)!.SH = 99;
+    assert.equal(validator.validateDefrost(samples).verdict, "FAIL");
+});
+
 function recording(method: keyof ITestValidationService): ControllerSample[] {
     const samples: ControllerSample[] = [];
     for (let ms = 0; ms <= config.baseline_hold_ms; ms += 250) samples.push(reading(ms));
@@ -34,8 +67,10 @@ function recording(method: keyof ITestValidationService): ControllerSample[] {
         samples.push(reading(stepTime, { T_SUCTION: 1, VALVE_CMD: 55 }));
     } else if (method === "validateDefrost") {
         samples.push(reading(stepTime, { DEFROST_REQUEST: true }));
-        samples.push(reading(stepTime + 250, { DEFROST_REQUEST: true, STATE: "DEFROST" }));
         const recoveryTime = stepTime + 250 + config.defrost_duration_ms;
+        for (let ms = stepTime + 250; ms < recoveryTime; ms += 250) {
+            samples.push(reading(ms, { DEFROST_REQUEST: true, STATE: "DEFROST", VALVE_CMD: 0 }));
+        }
         for (let ms = recoveryTime; ms <= recoveryTime + config.recovery_hold_ms; ms += 250) {
             samples.push(reading(ms, {
                 DEFROST_REQUEST: true, STATE: "NORMAL",

@@ -51,7 +51,7 @@ for (const scenario of ["T01", "T02", "T03"] as const) {
             for (const name of ["Superheat increase", "Valve opening increase", "Combined opening response", "Response deadline"]) assert.equal(check(checks, name).passed, true);
         }
         if (scenario === "T03") {
-            for (const name of ["Single defrost request", "Telemetry blackout observed", "Power-down entry deadline", "Telemetry blackout duration", "Recovery observation duration", "Recovery NORMAL state", "No repeated cycle after recovery"]) assert.equal(check(checks, name).passed, true);
+            for (const name of ["Single defrost request", "Defrost state sequence", "Defrost valve command", "Defrost entry deadline", "Defrost duration", "Recovery observation duration", "Recovery NORMAL state", "No repeated cycle after recovery"]) assert.equal(check(checks, name).passed, true);
             assert.equal(checks.some(item => item.name === "Recovery defrost request released"), false);
         }
     });
@@ -185,17 +185,17 @@ it("T02 requires a combined response even when each increase was separately obse
     assert.equal(check(h.workflow.run.checks, "Combined opening response").passed, false);
 });
 
-it("T03 does not report blackout duration or recovery passed when telemetry keeps flowing", () => {
+it("T03 does not report duration or recovery passed when DEFROST is never entered", () => {
     const h = harness("T03");
     h.until(0, 3000);
     h.until(3250, 7500, { DEFROST_REQUEST: true });
     assert.equal(h.workflow.run.status, "FAIL");
-    assert.equal(check(h.workflow.run.checks, "Power-down entry deadline").passed, false);
-    assert.equal(h.workflow.run.checks.some(item => item.name === "Telemetry blackout duration"), false);
+    assert.equal(check(h.workflow.run.checks, "Defrost entry deadline").passed, false);
+    assert.equal(h.workflow.run.checks.some(item => item.name === "Defrost duration"), false);
     assert.equal(h.workflow.run.checks.some(item => item.name === "Recovery observation duration"), false);
 });
 
-it("T03 records a stale interval as an expected blackout and validates normal recovery", () => {
+it("T03 records the powered-on sequence and validates normal recovery", () => {
     const h = harness("T03");
     h.until(0, 3000);
     h.simulator.defrost = true;
@@ -204,7 +204,7 @@ it("T03 records a stale interval as an expected blackout and validates normal re
     assert.equal(h.workflow.stage, "RECOVERY");
     h.until(38500, 43500);
     assert.equal(h.workflow.run.status, "PASS");
-    assert.equal(check(h.workflow.run.checks, "Telemetry blackout duration").passed, true);
+    assert.equal(check(h.workflow.run.checks, "Defrost duration").passed, true);
     assert.equal(check(h.workflow.run.checks, "Recovery NORMAL state").passed, true);
 });
 

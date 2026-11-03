@@ -41,7 +41,7 @@ describe('normalized contract and reference', () => {
       approval: null, target_temperature_c: -4, target_pressure_bar: 2.25, sh_tolerance_k: 1,
       normal_sh_min_k: 4, normal_sh_max_k: 8, valve_min_pct: 20, valve_max_pct: 80,
       high_temperature_step_c: 5, high_sh_increase_k: 4, high_valve_increase_pct: 5,
-      high_response_timeout_ms: 5000, powerdown_entry_timeout_ms: 2000,
+      high_response_timeout_ms: 5000, defrost_entry_timeout_ms: 2000,
       defrost_duration_ms: 35000, defrost_tolerance_ms: 2000, recovery_hold_ms: 5000,
     });
     expect(referenceTemperature(DEMO_CRITERIA, 2.25)).toBeCloseTo(-10.012, 3);
@@ -59,7 +59,7 @@ describe('normalized contract and reference', () => {
   it.each([
     { valve_max_pct: 101 }, { valve_min_pct: 90 }, { pressure_unit: 'bar(g)' },
     { reference_points: [[3, -5], [2, -10]] }, { baseline_hold_ms: 0 },
-    { defrost_duration_ms: 1000 }, { high_response_timeout_ms: -1 }, { powerdown_entry_timeout_ms: 0 },
+    { defrost_duration_ms: 1000 }, { high_response_timeout_ms: -1 }, { defrost_entry_timeout_ms: 0 },
     { approval: { approved_by: '', approved_at: 'bad' } }, { id: '' },
     { high_temperature_step_c: 0 }, { target_pressure_bar: 9 },
   ])('rejects invalid acceptance configuration %j', overrides => {
@@ -237,8 +237,8 @@ describe('T02 high superheat', () => {
   });
 });
 
-describe('T03 telemetry blackout and recovery', () => {
-  it('passes one 35 s telemetry blackout and NORMAL recovery while the request stays held', () => {
+describe('T03 powered-on defrost and recovery', () => {
+  it('passes one 35 s DEFROST interval and NORMAL recovery while the request stays held', () => {
     const h = harness('T03');
     h.baseline();
     h.simulator.defrost = true;
@@ -246,7 +246,11 @@ describe('T03 telemetry blackout and recovery', () => {
     expect(h.workflow.run.status).toBe('RUNNING');
     h.feed(PASS_AT);
     expect(h.workflow.run.status).toBe('PASS');
-    expect(h.workflow.run.events.map(event => event.stage)).toEqual(['BASELINE', 'STIMULUS', 'RESPONSE', 'DEFROST', 'RECOVERY', 'COMPLETE']);
+    expect(h.workflow.run.events.map(event => event.stage)).toEqual(['BASELINE', 'STIMULUS', 'DEFROST', 'RECOVERY', 'COMPLETE']);
+    const defrostSamples = h.workflow.run.samples.filter(sample => sample.STATE === 'DEFROST');
+    expect(defrostSamples).toHaveLength(DEMO_CRITERIA.defrost_duration_ms / 250);
+    expect(defrostSamples.every(sample => sample.VALVE_CMD === 0)).toBe(true);
+    expect(h.workflow.run.workflow_version).toBe('1.2.0');
     expect(h.workflow.run.samples.at(-1)).toMatchObject({ STATE: 'NORMAL', DEFROST_REQUEST: true });
   });
   it('also passes when the request is a short pulse', () => {
@@ -271,12 +275,12 @@ describe('T03 telemetry blackout and recovery', () => {
     h.simulator.defrost = true;
     h.feed(DEFROST_END + 500);
     expect(h.workflow.run.status).toBe('ERROR');
-    expect(h.workflow.run.reason).toContain('outside the telemetry blackout');
+    expect(h.workflow.run.reason).toContain('Only one defrost request');
   });
-  it('fails when telemetry continues beyond the power-down entry limit', () => {
+  it('fails when NORMAL continues beyond the DEFROST entry limit', () => {
     const h = harness('T03');
     h.baseline();
-    h.until(STEP, STEP + DEMO_CRITERIA.powerdown_entry_timeout_ms + DEMO_CRITERIA.max_sample_age_ms + 250, { DEFROST_REQUEST: true, STATE: 'NORMAL' });
+    h.until(STEP, STEP + DEMO_CRITERIA.defrost_entry_timeout_ms + 250, { DEFROST_REQUEST: true, STATE: 'NORMAL' });
     expect(h.workflow.run.status).toBe('FAIL');
     expect(h.workflow.getProgress()).toMatchObject({ status: 'COMPLETED', result: { verdict: 'FAIL' } });
   });
@@ -286,17 +290,15 @@ describe('T03 telemetry blackout and recovery', () => {
     h.feed(STEP, { STATE: 'DEFROST', VALVE_CMD: 0 });
     expect(h.workflow.run.status).toBe('FAIL');
   });
-  it('fails if NORMAL telemetry returns before the allowed blackout duration', () => {
+  it('fails if NORMAL returns before the allowed DEFROST duration', () => {
     const early = harness('T03');
     early.baseline();
     early.simulator.defrost = true;
     early.feed(STEP);
-    early.feed(STEP + DEMO_CRITERIA.defrost_duration_ms - DEMO_CRITERIA.defrost_tolerance_ms - 1, {
-      sample_received_at: new Date(epoch + STEP + DEMO_CRITERIA.defrost_duration_ms - DEMO_CRITERIA.defrost_tolerance_ms - 1).toISOString(),
-      STATE: 'NORMAL',
-    });
+    early.until(STEP + 250, STEP + 30000);
+    early.feed(STEP + 30250, { STATE: 'NORMAL' });
     expect(early.workflow.run.status).toBe('FAIL');
-    expect(early.workflow.run.reason).toContain('blackout duration');
+    expect(early.workflow.run.reason).toContain('Defrost duration');
   });
   it('fails when the defrost timer never completes', () => {
     const h = harness('T03');
@@ -318,6 +320,82 @@ describe('T03 telemetry blackout and recovery', () => {
     repeated.feed(DEFROST_END + 500);
     expect(repeated.workflow.run.status).toBe('ERROR');
   });
+  it.each([0.000001, 1, 100])('fails a nonzero DEFROST valve command of %s%%', valve => {
+    const h = harness('T03');
+    h.baseline();
+    h.simulator.defrost = true;
+    h.feed(STEP, { VALVE_CMD: valve });
+    expect(h.workflow.run.status).toBe('FAIL');
+    expect(h.workflow.run.checks).toContainEqual(expect.objectContaining({ name: 'Defrost valve command', passed: false }));
+  });
+  it('does not judge normal SH bands, calculations or held baseline knobs during DEFROST', () => {
+    const h = harness('T03');
+    h.baseline();
+    h.simulator.defrost = true;
+    h.until(STEP, DEFROST_END - 250, { T_SUCTION: 5, P_EVAP: 2.6, T_SAT: 99, SH: 99 });
+    h.until(DEFROST_END, PASS_AT);
+    expect(h.workflow.run.status).toBe('PASS');
+    expect(h.workflow.run.samples.find(sample => sample.STATE === 'DEFROST')?.SH).toBe(99);
+  });
+  it.each([
+    { transport_quality: 'DISCONNECTED' }, { transport_quality: 'STALE' },
+    { sample_received_at: new Date(epoch + STEP).toISOString() },
+    { VALVE_CMD: null }, { STATE: 'INIT' }, { ALARM_ACTIVE: true },
+  ] satisfies Partial<Sample>[])('does not accept unusable or failing DEFROST telemetry %j', overrides => {
+    const h = harness('T03');
+    h.baseline();
+    h.simulator.defrost = true;
+    h.until(STEP, STEP + 2000);
+    h.feed(STEP + 2250, overrides);
+    expect(['ERROR', 'FAIL']).toContain(h.workflow.run.status);
+    expect(h.workflow.run.samples.at(-1)).toMatchObject(overrides);
+  });
+  it('errors on a defrost blackout and retains the terminal result', () => {
+    const h = harness('T03');
+    h.baseline();
+    h.simulator.defrost = true;
+    h.feed(STEP);
+    h.simulator.freeze = true;
+    h.until(STEP + 250, STEP + 2250);
+    expect(h.workflow.run.status).toBe('ERROR');
+    const evidence = structuredClone(h.workflow.run);
+    h.simulator.freeze = false;
+    h.until(STEP + 2500, PASS_AT);
+    expect(h.workflow.run).toEqual(evidence);
+  });
+  it.each([33000, 37000])('accepts the exact DEFROST duration boundary of %s ms', duration => {
+    const h = harness('T03');
+    h.baseline();
+    h.simulator.defrostDurationMs = duration;
+    h.simulator.defrost = true;
+    h.until(STEP, STEP + duration + DEMO_CRITERIA.recovery_hold_ms);
+    expect(h.workflow.run.status).toBe('PASS');
+  });
+  it.each([32750, 37250])('rejects DEFROST duration just outside the boundary: %s ms', duration => {
+    const h = harness('T03');
+    h.baseline();
+    h.simulator.defrostDurationMs = duration;
+    h.simulator.defrost = true;
+    h.until(STEP, STEP + duration + DEMO_CRITERIA.recovery_hold_ms);
+    expect(h.workflow.run.status).toBe('FAIL');
+  });
+  it.each([{ SH: 99 }, { VALVE_CMD: 0 }, { T_SAT: 99 }])('fails incorrect NORMAL recovery %j', overrides => {
+    const h = harness('T03');
+    h.baseline();
+    h.simulator.defrost = true;
+    h.until(STEP, DEFROST_END - 250);
+    h.until(DEFROST_END, PASS_AT, overrides);
+    expect(h.workflow.run.status).toBe('FAIL');
+  });
+  it('allows cancellation during DEFROST with partial evidence', () => {
+    const h = harness('T03');
+    h.baseline();
+    h.simulator.defrost = true;
+    h.until(STEP, STEP + 1000);
+    h.workflow.cancel(epoch + STEP + 1250);
+    expect(h.workflow.run.status).toBe('ABORTED');
+    expect(h.workflow.run.samples.at(-1)).toMatchObject({ STATE: 'DEFROST', VALVE_CMD: 0 });
+  });
 });
 
 describe('mock controller', () => {
@@ -330,14 +408,14 @@ describe('mock controller', () => {
     const sim = new Simulator();
     sim.defrost = true;
     const request = sim.sample(epoch);
-    expect(request).toMatchObject({ STATE: 'NORMAL', DEFROST_REQUEST: true });
-    expect(sim.sample(epoch + 1000)).toEqual(request);
+    expect(request).toMatchObject({ STATE: 'DEFROST', VALVE_CMD: 0, DEFROST_REQUEST: true });
+    expect(sim.sample(epoch + 1000)).toMatchObject({ STATE: 'DEFROST', VALVE_CMD: 0, sample_received_at: new Date(epoch + 1000).toISOString() });
     expect(sim.sample(epoch + 35000).STATE).toBe('NORMAL');
     expect(sim.sample(epoch + 40000).STATE).toBe('NORMAL');
     sim.defrost = false;
     sim.sample(epoch + 41000);
     sim.defrost = true;
-    expect(sim.sample(epoch + 42000).STATE).toBe('NORMAL');
+    expect(sim.sample(epoch + 42000).STATE).toBe('DEFROST');
     sim.fault = true;
     const sample = sim.sample(epoch + 42500);
     expect(sample.STATE).toBe('FAULT');
@@ -348,7 +426,7 @@ describe('mock controller', () => {
   it('clears an active defrost cycle when practice inputs are reset', () => {
     const sim = new Simulator();
     sim.defrost = true;
-    expect(sim.sample(epoch).STATE).toBe('NORMAL');
+    expect(sim.sample(epoch).STATE).toBe('DEFROST');
 
     sim.resetDefrost();
 

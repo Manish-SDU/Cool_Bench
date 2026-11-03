@@ -34,7 +34,7 @@ export type TestValidationSettings = {
     };
 
     defrost: {
-        maximumPowerdownEntryTimeMilliseconds: number;
+        maximumEntryTimeMilliseconds: number;
         minimumDurationMilliseconds: number;
         maximumDurationMilliseconds: number;
         minimumRecoveryDurationMilliseconds: number;

@@ -12,7 +12,7 @@ import { parseControlValue, recoveryGuide, sliderFill } from './guidance';
 const scenarios: { id: Scenario; name: string; description: string }[] = [
   { id: 'T01', name: 'Normal superheat', description: 'Check a steady baseline.' },
   { id: 'T02', name: 'High superheat', description: 'Check the valve response.' },
-  { id: 'T03', name: 'Defrost power-down', description: 'Check telemetry blackout and NORMAL recovery.' },
+  { id: 'T03', name: 'Defrost sequence', description: 'Check state sequence, 0% valve command and recovery.' },
 ];
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('Application root is missing.');
@@ -90,7 +90,7 @@ app.innerHTML = `
             <div class="control-group" data-guide-target="pressure"><div class="slider-label"><label for="pressure">Evaporating pressure</label><span class="value-editor" title="Type an exact value"><input id="pressure-value" type="number" min="1.84" max="2.70" step="0.01" value="2.25" required aria-label="Evaporating pressure in bar absolute" aria-describedby="pressure-error"><span aria-hidden="true">bar(a)</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
             <input id="pressure" type="range" min="1.84" max="2.70" step="0.01" value="2.25" aria-describedby="pressure-hint">
             <div class="range-ends"><span>1.84 bar(a)</span><span>2.70 bar(a)</span></div><p id="pressure-hint" class="action-hint" hidden></p><p id="pressure-error" class="value-error" role="status" hidden></p></div>
-            <label id="defrost-control" class="switch-row" data-guide-target="defrost" hidden><span>Defrost request<small id="defrost-hint">Only for T03. Switch on once when prompted. The test expects telemetry to stop, then return in NORMAL.</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
+            <label id="defrost-control" class="switch-row" data-guide-target="defrost" hidden><span>Defrost request<small id="defrost-hint">Only for T03. Switch on once when prompted. Expect continuous telemetry, DEFROST with a 0% valve command, then NORMAL.</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
             <button id="reset-inputs" data-guide-target="reset" class="secondary-button reset-button" type="button">Reset all practice controls</button>
             <button id="open-simulations" class="simulations-button" type="button" aria-controls="simulation-panel" aria-expanded="false"><span>Optional problem simulations</span><span aria-hidden="true">&#8599;</span></button>
           </fieldset>
@@ -429,12 +429,12 @@ function renderHighlights(): void {
       hints.temperature = `YOUR TURN / Raise by at least ${config.high_temperature_step_c} C. Keep pressure steady.`;
     } else if (workflow.stage === 'RESPONSE' && selected === 'T03') {
       targets = ['values'];
-      cue = 'Waiting for telemetry to stop during defrost';
+      cue = 'Waiting for the controller to enter DEFROST';
       observing = true;
       action = 'View readings';
     } else if (workflow.stage === 'DEFROST') {
       targets = ['values'];
-      cue = 'Telemetry is expected to be unavailable during defrost';
+      cue = 'Observing DEFROST with the valve command at 0%';
       observing = true;
       action = 'View readings';
     } else if (workflow.stage === 'RECOVERY' && selected === 'T03') {
@@ -473,7 +473,7 @@ function renderHighlights(): void {
   setText('defrost-hint', targets.includes('defrost')
     ? workflow?.stage === 'BASELINE'
       ? 'BASELINE / Switch off to continue'
-      : 'YOUR TURN / Switch on once; wait for telemetry to stop and return'
+      : 'YOUR TURN / Switch on once; observe DEFROST, 0% valve command, then NORMAL'
     : 'One press starts one T03 cycle');
   setText('guidance-cue', cue);
   element('guidance-row').hidden = targets.includes('operator') && cue === 'First, add your name';
@@ -502,7 +502,7 @@ function guidance(): [Scene, string, string] {
     const intro: Record<Scenario, string> = {
       T01: `Set ${c.target_temperature_c} C and ${c.target_pressure_bar} bar(a), with requests off. I’ll check the steady superheat.`,
       T02: 'Start at the baseline. I’ll tell you when to raise the temperature and watch the valve respond.',
-      T03: 'Start with requests off. I’ll tell you when to request defrost once, then check for a telemetry blackout and NORMAL recovery.',
+      T03: 'Start with requests off. I’ll tell you when to request defrost once, then check DEFROST, the 0% valve command and NORMAL recovery.',
     };
     return ['ready', `Let’s check ${selected === 'T03' ? 'defrost' : 'superheat'}.`, intro[selected]];
   }
@@ -520,11 +520,11 @@ function guidance(): [Scene, string, string] {
     BASELINE: [Math.abs(simulator.pressure - c.target_pressure_bar) > c.pressure_tolerance_bar && mode === 'MOCK' ? 'pressure' : 'waiting', 'Set it. Then hold steady.', `${c.target_temperature_c} C, ${c.target_pressure_bar} bar(a), requests off. Hold for ${c.baseline_hold_ms / 1000} seconds.`],
     STIMULUS: selected === 'T02'
       ? ['temperature', 'Turn up the temperature.', `Raise suction temperature by at least ${c.high_temperature_step_c} C. Keep pressure fixed.`]
-      : ['defrost', 'Request one defrost cycle.', 'Turn Defrost request on once. The test expects telemetry to stop during defrost.'],
+      : ['defrost', 'Request one defrost cycle.', 'Turn Defrost request on once. Telemetry should remain available throughout defrost.'],
     RESPONSE: selected === 'T02'
       ? ['response', 'Watching the valve respond.', `Hold the inputs steady. The controller has ${c.high_response_timeout_ms / 1000} seconds to respond.`]
-      : ['waiting', 'Waiting for telemetry to stop.', `After the request, telemetry should stop within ${c.powerdown_entry_timeout_ms / 1000} seconds.`],
-    DEFROST: ['defrost', 'Controller telemetry is down.', `No fresh readings are expected during defrost. I’ll wait up to ${c.defrost_duration_ms / 1000} seconds for NORMAL telemetry to return.`],
+      : ['waiting', 'Waiting for DEFROST.', `After the request, the controller should enter DEFROST within ${c.defrost_entry_timeout_ms / 1000} seconds.`],
+    DEFROST: ['defrost', 'Watching the defrost sequence.', `The valve command must stay at 0% with fresh telemetry. Expect NORMAL after ${c.defrost_duration_ms / 1000} seconds (+/- ${c.defrost_tolerance_ms / 1000} seconds). SH control is not judged during DEFROST.`],
     RECOVERY: ['waiting', 'Back to normal.', `Fresh NORMAL telemetry returned. I’m watching it for ${c.recovery_hold_ms / 1000} seconds to check recovery.`],
   };
   return tips[workflow.stage] ?? ['repair', 'Check the run.', run.reason];
@@ -564,7 +564,7 @@ function renderConfig(): void {
     <p>Reference: ${escape(config.reference_id)}. Pressure: ${escape(config.pressure_unit)}. App: ${escape(config.controller_app_version)}.</p>
     <p>${config.approval ? `Approved by ${escape(config.approval.approved_by)} at ${escape(config.approval.approved_at)}.` : 'All numerical criteria here are demonstration choices, not engineering-approved acceptance limits.'}</p>
     <p>T02: temperature step &ge; ${config.high_temperature_step_c} C, SH rise &ge; ${config.high_sh_increase_k} K, valve rise &ge; ${config.high_valve_increase_pct} percentage points within ${config.high_response_timeout_ms / 1000} s.</p>
-    <p>T03: one defrost request; telemetry stops within ${config.powerdown_entry_timeout_ms / 1000} s, remains unavailable for ${config.defrost_duration_ms / 1000} s +/- ${config.defrost_tolerance_ms / 1000} s, then returns in NORMAL for ${config.recovery_hold_ms / 1000} s. No valve or temperature readings are judged during the blackout. This checks observable telemetry only, not that every component powered down.</p>
+    <p>T03: one defrost request; NORMAL → DEFROST within ${config.defrost_entry_timeout_ms / 1000} s → NORMAL after ${config.defrost_duration_ms / 1000} s +/- ${config.defrost_tolerance_ms / 1000} s. The valve command must stay at 0% during DEFROST. Fresh telemetry is required throughout; missing/stale data gives ERROR. SH calculations and normal bands are checked before defrost and during the ${config.recovery_hold_ms / 1000} s recovery hold, not during DEFROST. This validates reported state and command, not physical valve movement.</p>
     <p>F01 fault verification is a separate manual test.</p>`;
 }
 

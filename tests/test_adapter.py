@@ -1,48 +1,49 @@
 import unittest
+from unittest.mock import patch
 
-from adapter.marks_adapter import DefrostPowerdownGuard, normalize
+from adapter.marks_adapter import main, normalize
 
 
-class DefrostPowerdownGuardTests(unittest.TestCase):
-    def test_read_failure_outside_defrost_is_not_withheld(self):
-        guard = DefrostPowerdownGuard()
+class PoweredOnDefrostAdapterTests(unittest.TestCase):
+    def test_defrost_state_and_closed_valve_are_published(self):
+        raw = {"state": 2, "defrost": True, "valve": 0, "sensor_ok": True,
+               "app_version": "controller-test"}
+        with patch("sys.argv", ["marks_adapter.py"]), \
+                patch("adapter.marks_adapter.read_controller", return_value=raw), \
+                patch("adapter.marks_adapter.publish") as publish, \
+                patch("adapter.marks_adapter.time.sleep", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                main()
+        sample = publish.call_args.args[0]
+        self.assertEqual(sample["STATE"], "DEFROST")
+        self.assertEqual(sample["VALVE_CMD"], 0)
+        self.assertEqual(sample["transport_quality"], "LIVE_VALID")
 
-        self.assertFalse(guard.observe_read_failure())
+    def test_read_failure_after_defrost_is_never_withheld(self):
+        raw = {"state": 2, "defrost": True, "valve": 0}
+        with patch("sys.argv", ["marks_adapter.py"]), \
+                patch("adapter.marks_adapter.read_controller", side_effect=[raw, OSError("read lost")]), \
+                patch("adapter.marks_adapter.publish") as publish, \
+                patch("adapter.marks_adapter.time.sleep", side_effect=[None, KeyboardInterrupt]), \
+                patch("builtins.print") as log:
+            with self.assertRaises(KeyboardInterrupt):
+                main()
+        self.assertEqual(publish.call_count, 2)
+        self.assertEqual(publish.call_args.args[0]["transport_quality"], "DISCONNECTED")
+        log.assert_any_call("Read failed: read lost")
 
-    def test_request_allows_powerdown_gap_until_normal_telemetry_returns(self):
-        guard = DefrostPowerdownGuard(expected_window_s=4)
-        guard.observe_sample({"defrost": True, "state": 1}, now=10)
-
-        self.assertTrue(guard.observe_read_failure(now=11))
-        self.assertTrue(guard.observe_read_failure(now=12))
-
-        guard.observe_sample({"defrost": True, "state": 1}, now=20)
-        self.assertFalse(guard.observe_read_failure(now=21))
-
-    def test_defrost_state_also_starts_expected_powerdown(self):
-        guard = DefrostPowerdownGuard(expected_window_s=4)
-        guard.observe_sample({"defrost": False, "state": 2}, now=10)
-        guard.observe_sample({"defrost": False, "state": 2}, now=14)
-
-        self.assertFalse(guard.observe_read_failure(now=15))
-
-    def test_powerdown_guard_expires_after_maximum_blackout_window(self):
-        guard = DefrostPowerdownGuard(expected_window_s=4)
-        guard.observe_sample({"defrost": True, "state": 1}, now=10)
-
-        self.assertTrue(guard.observe_read_failure(now=11))
-        self.assertFalse(guard.observe_read_failure(now=15))
-
-    def test_request_does_not_suppress_later_unrelated_failures(self):
-        guard = DefrostPowerdownGuard(expected_window_s=4)
-        guard.observe_sample({"defrost": True, "state": 1}, now=10)
-
-        self.assertFalse(guard.observe_read_failure(now=15))
+    def test_read_failure_outside_defrost_is_published(self):
+        with patch("sys.argv", ["marks_adapter.py"]), \
+                patch("adapter.marks_adapter.read_controller", side_effect=OSError("offline")), \
+                patch("adapter.marks_adapter.publish") as publish, \
+                patch("adapter.marks_adapter.time.sleep", side_effect=KeyboardInterrupt), \
+                patch("builtins.print"):
+            with self.assertRaises(KeyboardInterrupt):
+                main()
+        self.assertEqual(publish.call_args.args[0]["transport_quality"], "DISCONNECTED")
 
     def test_failed_values_are_never_replaced_with_fabricated_measurements(self):
         sample = normalize(None, "DISCONNECTED")
-
-        self.assertEqual(sample["transport_quality"], "DISCONNECTED")
         for field in ("T_SUCTION", "P_EVAP", "T_SAT", "SH", "VALVE_CMD"):
             self.assertIsNone(sample[field])
 

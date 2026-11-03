@@ -22,7 +22,6 @@ export class TestProgressService implements ITestProgressService {
     private candidateStartIndex: number | null = null;
     private testStartIndex: number | null = null;
     private baselineEndIndex: number | null = null;
-    private defrostRequestAt: number | null = null;
     private result: TestValidationResult | null = null;
 
     constructor(
@@ -44,20 +43,12 @@ export class TestProgressService implements ITestProgressService {
         this.readings.push(sample);
         const previous = this.previous;
         const duplicate = previous !== null && sample?.receivedAtMilliseconds === previous.receivedAtMilliseconds;
-        if (this.scenario === "T03" && this.stage === "RESPONSE" && previous &&
-            sample.receivedAtMilliseconds !== null &&
-            sample.receivedAtMilliseconds - previous.receivedAtMilliseconds > this.settings.maximumReadingGapMilliseconds) {
-            const blackout = this.observeTelemetryLoss(previous.receivedAtMilliseconds, now);
-            if (blackout.status === "COMPLETED") return blackout;
-        }
-        const checked = this.validator.checkReadings(
-            this.stage === "DEFROST" ? [sample] : previous && !duplicate ? [previous, sample] : [sample],
-        );
+        const checked = this.validator.checkReadings(previous && !duplicate ? [previous, sample] : [sample]);
         this.recordChecks(checked.checks);
         if (checked.verdict === "ERROR") return this.complete(checked);
         const valid = sample as ValidControllerSample;
         if (valid.recordedAtMilliseconds > now) return this.error("The reading was recorded in the future.", "Observation timestamp");
-        if (this.stage !== "DEFROST" && now - valid.receivedAtMilliseconds > this.settings.maximumReadingAgeMilliseconds) {
+        if (now - valid.receivedAtMilliseconds > this.settings.maximumReadingAgeMilliseconds) {
             return this.error("Controller readings are missing or stale.", "Reading freshness");
         }
         const timed = this.tick(now);
@@ -76,44 +67,13 @@ export class TestProgressService implements ITestProgressService {
         return this.observeDefrost(valid, previous);
     }
 
-    observeTelemetryLoss(lastFreshReceivedAtMilliseconds: number, now = Date.now()): TestValidationProgress {
-        if (this.result) return this.getProgress();
-        if (!Number.isFinite(now) || now < this.lastNow) return this.error("The application clock is invalid or moved backwards.", "Application clock");
-        this.lastNow = now;
-        if (this.scenario !== "T03" || this.stage !== "RESPONSE" || !this.previous) {
-            return this.error("Telemetry loss is only expected after the T03 defrost request.", "Defrost power-down");
-        }
-        if (lastFreshReceivedAtMilliseconds !== this.previous.receivedAtMilliseconds ||
-            now - lastFreshReceivedAtMilliseconds <= this.settings.maximumReadingAgeMilliseconds) {
-            return this.error("The last fresh telemetry sample does not establish a power-down.", "Defrost power-down");
-        }
-        const requestAt = this.defrostRequestAt;
-        if (requestAt === null) return this.error("The T03 defrost request time is missing.", "Single defrost request");
-        const entryTime = lastFreshReceivedAtMilliseconds - requestAt;
-        if (entryTime > this.settings.defrost.maximumPowerdownEntryTimeMilliseconds) {
-            return this.fail("Telemetry continued beyond the allowed power-down entry time.", "Power-down entry deadline");
-        }
-        this.recordCheck("Telemetry blackout observed", true, "Fresh controller telemetry stopped after the defrost request.");
-        this.recordCheck(
-            "Power-down entry deadline",
-            true,
-            `The last fresh sample was ${entryTime} ms after the request; limit ${this.settings.defrost.maximumPowerdownEntryTimeMilliseconds} ms.`,
-        );
-        this.move("DEFROST", lastFreshReceivedAtMilliseconds, "Telemetry is unavailable during defrost. Waiting for fresh NORMAL readings to return.");
-        return this.getProgress();
-    }
-
     tick(now = Date.now()): TestValidationProgress {
         if (this.result) return this.getProgress();
         if (!Number.isFinite(now) || now < this.lastNow) return this.error("The application clock is invalid or moved backwards.", "Application clock");
         this.recordCheck("Application clock", true, "Application time is finite and has not moved backwards.");
         this.lastNow = now;
         const lastReceived = this.previous?.receivedAtMilliseconds ?? this.startedAtMilliseconds;
-        if (this.scenario === "T03" && this.stage === "RESPONSE" &&
-            now - lastReceived > this.settings.maximumReadingAgeMilliseconds) {
-            return this.observeTelemetryLoss(lastReceived, now);
-        }
-        if (this.stage !== "DEFROST" && now - lastReceived > this.settings.maximumReadingAgeMilliseconds) {
+        if (now - lastReceived > this.settings.maximumReadingAgeMilliseconds) {
             return this.error("Controller readings are missing or stale.", "Reading freshness");
         }
         if ((this.stage === "SETUP" || this.stage === "BASELINE") && now - this.startedAtMilliseconds > this.settings.setupTimeoutMilliseconds) {
@@ -125,7 +85,7 @@ export class TestProgressService implements ITestProgressService {
         if (this.stage === "RESPONSE") {
             const limit = this.scenario === "T02"
                 ? this.settings.highSuperheat.maximumResponseTimeMilliseconds
-                : this.settings.defrost.maximumPowerdownEntryTimeMilliseconds + this.settings.maximumReadingAgeMilliseconds;
+                : this.settings.defrost.maximumEntryTimeMilliseconds;
             if (now - this.stageSince > limit) {
                 if (this.scenario === "T02") {
                     if (!this.checks.some(check => check.name === "Superheat increase")) this.recordCheck("Superheat increase", false, "The required superheat increase was not observed before the deadline.");
@@ -133,13 +93,13 @@ export class TestProgressService implements ITestProgressService {
                     this.recordCheck("Combined opening response", false, "Both required increases were not observed together before the deadline.");
                 }
                 return this.fail(
-                    this.scenario === "T02" ? "The controller did not respond before the response deadline." : "Telemetry continued after the allowed defrost power-down entry window.",
-                    this.scenario === "T02" ? "Response deadline" : "Power-down entry deadline",
+                    this.scenario === "T02" ? "The controller did not respond before the response deadline." : "The controller did not enter DEFROST before the entry deadline.",
+                    this.scenario === "T02" ? "Response deadline" : "Defrost entry deadline",
                 );
             }
         }
         if (this.stage === "DEFROST" && now - this.stageSince > this.settings.defrost.maximumDurationMilliseconds) {
-            return this.fail("Fresh telemetry did not return within the allowed blackout duration.", "Telemetry blackout duration");
+            return this.fail("The controller did not return to NORMAL within the allowed defrost duration.", "Defrost duration");
         }
         return this.getProgress();
     }
@@ -233,40 +193,43 @@ export class TestProgressService implements ITestProgressService {
     }
 
     private observeDefrost(sample: ValidControllerSample, previous: ValidControllerSample | null): TestValidationProgress {
-        if (!this.hasStartingInputs(sample)) return this.error("Keep temperature and pressure at their starting values during T03.", "Defrost inputs held");
-        this.recordCheck("Defrost inputs held", true, "Temperature and pressure remain within their starting tolerances.");
         const pressed = sample.DEFROST_REQUEST && previous !== null && !previous.DEFROST_REQUEST;
         if (this.stage !== "STIMULUS" && pressed) {
-            return this.error("A second defrost request was observed outside the telemetry blackout.", "Single defrost request");
+            return this.error("Only one defrost request is allowed during T03.", "Single defrost request");
         }
         if (this.stage === "STIMULUS") {
             if (pressed) {
-                this.defrostRequestAt = sample.receivedAtMilliseconds;
                 this.recordCheck("Single defrost request", true, "One new defrost request was observed after a released input.");
-                this.move("RESPONSE", sample.recordedAtMilliseconds, "Waiting for telemetry to stop during defrost.");
+                this.move("RESPONSE", sample.recordedAtMilliseconds, "Waiting for DEFROST with telemetry still available.");
             } else if (sample.STATE !== "NORMAL") return this.fail("The controller left NORMAL before the defrost request.", "Defrost state sequence");
         }
         if (this.stage === "RESPONSE") {
-            if (sample.STATE !== "NORMAL" && sample.STATE !== "DEFROST") {
-                return this.fail("The controller returned an unexpected state before power-down.", "Defrost state sequence");
+            if (sample.STATE === "DEFROST") {
+                const elapsed = sample.recordedAtMilliseconds - this.stageSince;
+                if (elapsed > this.settings.defrost.maximumEntryTimeMilliseconds) {
+                    return this.fail("The controller entered DEFROST too late.", "Defrost entry deadline");
+                }
+                this.recordCheck("Defrost entry deadline", true, `DEFROST entered in ${elapsed} ms; limit ${this.settings.defrost.maximumEntryTimeMilliseconds} ms.`);
+                this.move("DEFROST", sample.recordedAtMilliseconds, "Observing DEFROST and the 0% valve command.");
+            } else if (sample.STATE !== "NORMAL") {
+                return this.fail("Unexpected controller state while waiting for DEFROST.", "Defrost state sequence");
             }
-            return this.getProgress();
         }
         if (this.stage === "DEFROST") {
             const rules = this.settings.defrost;
-            if (sample.STATE !== "NORMAL") {
-                return this.fail("Telemetry returned before the controller reached NORMAL.", "Recovery NORMAL state");
+            if (sample.STATE === "DEFROST") {
+                if (sample.VALVE_CMD !== 0) return this.fail("The valve command must be 0% during DEFROST.", "Defrost valve command");
+                this.recordCheck("Defrost valve command", true, "The valve command is 0% during DEFROST.");
+            } else if (sample.STATE === "NORMAL") {
+                const duration = sample.recordedAtMilliseconds - this.stageSince;
+                if (duration < rules.minimumDurationMilliseconds || duration > rules.maximumDurationMilliseconds) {
+                    return this.fail("Defrost duration is outside the configured limits.", "Defrost duration");
+                }
+                this.recordCheck("Defrost duration", true, `DEFROST lasted ${duration} ms; allowed ${rules.minimumDurationMilliseconds}-${rules.maximumDurationMilliseconds} ms.`);
+                this.move("RECOVERY", sample.recordedAtMilliseconds, "NORMAL returned. Observing superheat and valve recovery.");
+            } else {
+                return this.fail("Unexpected controller state during DEFROST.", "Defrost state sequence");
             }
-            const duration = sample.receivedAtMilliseconds - this.stageSince;
-            if (duration < rules.minimumDurationMilliseconds || duration > rules.maximumDurationMilliseconds) {
-                return this.fail("The telemetry blackout duration is outside the configured limits.", "Telemetry blackout duration");
-            }
-            this.recordCheck(
-                "Telemetry blackout duration",
-                true,
-                `No fresh telemetry was received for ${duration} ms; allowed ${rules.minimumDurationMilliseconds}-${rules.maximumDurationMilliseconds} ms.`,
-            );
-            this.move("RECOVERY", sample.recordedAtMilliseconds, "Fresh NORMAL telemetry returned. Observing recovery.");
         }
         if (this.stage === "RECOVERY") {
             if (sample.STATE !== "NORMAL") {

@@ -1,6 +1,6 @@
 {
-  "id": "TEST-PARAMS-v0.4-DRAFT-REPLACE-BEFORE-LIVE",
-  "baseline_id": "Test Parameters v0.4 draft; refrigerant confirmation pending",
+  "id": "TEST-PARAMS-v0.4-T03-POWERED-ON-DRAFT-REPLACE-BEFORE-LIVE",
+  "baseline_id": "Test Parameters v0.4 + JP powered-on T03 proposal (3 Nov); refrigerant confirmation pending",
   "approval": null,
   "controller_app_version": "REPLACE_WITH_VERIFIED_CONTROLLER_APP_VERSION",
   "reference_id": "Provisional R513A mock reference only; final refrigerant confirmation pending",
@@ -24,7 +24,7 @@
   "baseline_hold_ms": 3000,
   "setup_timeout_ms": 10000,
   "high_response_timeout_ms": 5000,
-  "powerdown_entry_timeout_ms": 2000,
+  "defrost_entry_timeout_ms": 2000,
   "defrost_duration_ms": 35000,
   "defrost_tolerance_ms": 2000,
   "recovery_hold_ms": 5000,

@@ -7,6 +7,7 @@ import unittest
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -45,6 +46,43 @@ class StoreTestCase(unittest.TestCase):
 
 
 class StoreTests(StoreTestCase):
+    def test_powered_on_t03_evidence_survives_restart_for_every_verdict(self):
+        config_path = Path(__file__).resolve().parent.parent / "config" / "acceptance.example.json"
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        started = datetime(2026, 11, 3, 12, tzinfo=timezone.utc)
+        samples = []
+        for ms in range(0, 43251, 250):
+            defrost = 3250 <= ms < 38250
+            samples.append({
+                **sample(),
+                "sample_received_at": (started + timedelta(milliseconds=ms)).isoformat(),
+                "transport_quality": "MOCK",
+                "STATE": "DEFROST" if defrost else "NORMAL",
+                "VALVE_CMD": 0 if defrost else 40,
+                "DEFROST_REQUEST": ms >= 3250,
+            })
+        values = []
+        for status in ("PASS", "FAIL", "ERROR", "ABORTED"):
+            value = run()
+            value.update(
+                scenario="T03", workflow_version="1.2.0", config=config,
+                started_at=started.isoformat(),
+                ended_at=(started + timedelta(milliseconds=43250)).isoformat(),
+                status=status, samples=samples, reason=f"Fixture {status}",
+                checks=[{"name": "Defrost valve command", "passed": True, "reason": "Observed 0% command."}],
+                events=[{"at": samples[13]["sample_received_at"], "stage": "DEFROST",
+                         "message": "Powered-on DEFROST observed."}],
+            )
+            self.store.save(value)
+            values.append(value)
+        restarted = Store(self.directory)
+        for value in values:
+            with self.subTest(status=value["status"]):
+                saved = restarted.get(value["run_id"])
+                self.assertEqual(saved, value)
+                self.assertEqual(json.loads(json.dumps(saved)), value)
+                self.assertFalse(saved["official_acceptance"])
+
     def test_atomic_save_and_terminal_immutability(self):
         value = run()
         self.store.save(value)

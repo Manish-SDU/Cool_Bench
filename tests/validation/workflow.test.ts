@@ -50,7 +50,7 @@ it("preserves setup evidence while validating the accepted test window", () => {
     assert.equal(h.workflow.run.samples.length, 17);
     assert.equal(h.workflow.getProgress().testStartIndex, 4);
     assert.equal(h.workflow.getProgress().baselineEndIndex, 16);
-    assert.equal(h.workflow.run.workflow_version, "1.1.0");
+    assert.equal(h.workflow.run.workflow_version, "1.2.0");
     assert.ok(h.workflow.run.reason.length > 0);
     assert.equal(h.workflow.run.ended_at, new Date(epoch + 4000).toISOString());
     assert.equal(h.workflow.run.official_acceptance, false);

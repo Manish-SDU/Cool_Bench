@@ -1,8 +1,9 @@
 # Hi Marks 👋 Your part: controller to PC
 
 Hey Marks, Manish here. The workflow UI (T01/T02/T03, verdicts, evidence) is done
-and runs on mock data. The only missing piece for **live** tests is getting real
-values out of the Alsmart controller. That's your part (baseline v0.2, section 11,
+and runs on mock data. Your next integration task is getting real
+values out of the Alsmart controller; approved criteria and electrical/hardware
+sign-off are also required before live tests. That's your part (baseline v0.2, section 11,
 open point **A11**).
 
 ## What you need to do
@@ -31,16 +32,16 @@ open point **A11**).
 If a value can't be read during ordinary operation, return `None` for it. Never
 make one up.
 
-During T03, the controller is expected to stop reporting telemetry while it
-powers down for defrost. After the adapter has observed one rising defrost
-request, a read failure is therefore withheld instead of being published as
-`DISCONNECTED`; the local service retains the last timestamped sample so the
-app can measure the blackout. When reads resume in `NORMAL`, publish that fresh
-sample and clear the expected-power-down state. Read failures outside that
-window still publish `DISCONNECTED`; the guard expires at the configured maximum
-entry, blackout, and sample-age window if telemetry never returns. A PASS only confirms the observed
-telemetry blackout and normal recovery; it does not prove which hardware
-components powered down.
+T03 now follows JP's powered-on proposal (3 November): Alsmart stays on,
+reports NORMAL → DEFROST → NORMAL, and holds `VALVE_CMD` at exactly 0% during
+the 35-second DEFROST interval. Continue publishing fresh samples throughout.
+Normal SH control/calculations are not judged during DEFROST, but the current
+schema still requires finite sensor values, valid sensor status and the other
+mapped fields. Confirm their availability with JP; never invent missing values.
+SH and valve must return to their normal bands for the recovery hold.
+Every read failure, including during DEFROST, publishes `DISCONNECTED` and
+terminates the test as ERROR. There is no expected-blackout suppression.
+A PASS checks the reported state and command, not physical valve movement.
 
 ## How to test it
 
@@ -57,7 +58,7 @@ python adapter/marks_adapter.py          # real controller, once read_controller
 ```
 
 Open http://127.0.0.1:8765/api/telemetry and you should see your latest values
-updating. If a read fails outside a requested defrost power-down, the adapter sends
+updating. If a read fails at any stage, the adapter sends
 `DISCONNECTED` and the workflow gives ERROR (never PASS). That's intended.
 
 Work on your own branch (`git switch -c marks-adapter`) and only touch the

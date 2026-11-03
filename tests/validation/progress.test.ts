@@ -229,29 +229,27 @@ it("T02 reports incorrect pressure or a removed stimulus as ERROR", () => {
     finished(other.feed(3500), "ERROR");
 });
 
-it("T03 waits for the expected telemetry blackout and NORMAL recovery", () => {
+it("T03 observes continuous DEFROST telemetry and NORMAL recovery", () => {
     const h = harness("T03");
     assert.equal(h.baseline().stage, "STIMULUS");
     assert.equal(h.feed(step, { DEFROST_REQUEST: true }).stage, "RESPONSE");
-    h.feed(step + 250, { DEFROST_REQUEST: true, STATE: "DEFROST" });
-    assert.equal(h.service.observeTelemetryLoss(epoch + step + 250, epoch + step + 2251).stage, "DEFROST");
-    assert.equal(h.service.tick(epoch + step + 3250).status, "RUNNING");
+    assert.equal(h.feed(step + 250, { DEFROST_REQUEST: true, STATE: "DEFROST", VALVE_CMD: 0 }).stage, "DEFROST");
     const recoveryAt = step + 250 + config.defrost_duration_ms;
+    h.until(step + 500, recoveryAt - 250, { DEFROST_REQUEST: true, STATE: "DEFROST", VALVE_CMD: 0 });
     assert.equal(h.feed(recoveryAt, { DEFROST_REQUEST: true, STATE: "NORMAL" }).stage, "RECOVERY");
     finished(h.until(recoveryAt + 250, recoveryAt + config.recovery_hold_ms), "PASS");
 });
 
-it("T03 accepts power-down before the configured entry deadline", () => {
+it("T03 accepts DEFROST on the request sample", () => {
     const h = harness("T03");
     h.baseline();
-    h.feed(step, { DEFROST_REQUEST: true });
-    assert.equal(h.service.observeTelemetryLoss(epoch + step, epoch + step + config.max_sample_age_ms + 1).stage, "DEFROST");
+    assert.equal(h.feed(step, { DEFROST_REQUEST: true, STATE: "DEFROST", VALVE_CMD: 0 }).stage, "DEFROST");
 });
 
-it("T03 fails if telemetry continues beyond the power-down entry window", () => {
+it("T03 fails if NORMAL continues beyond the DEFROST entry window", () => {
     const h = harness("T03");
     h.baseline();
-    h.until(step, step + config.powerdown_entry_timeout_ms + config.max_sample_age_ms + 250, { DEFROST_REQUEST: true });
+    h.until(step, step + config.defrost_entry_timeout_ms + 250, { DEFROST_REQUEST: true });
     finished(h.service.getProgress(), "FAIL");
 });
 
@@ -263,27 +261,26 @@ it("T03 rejects a second request but allows the first request to stay held", () 
     finished(h.feed(step + 500, { DEFROST_REQUEST: true }), "ERROR");
 });
 
-it("T03 fails when NORMAL telemetry returns too early", () => {
+it("T03 fails when NORMAL returns too early", () => {
     const h = harness("T03");
     h.baseline();
-    h.feed(step, { DEFROST_REQUEST: true });
-    h.service.observeTelemetryLoss(epoch + step, epoch + step + config.max_sample_age_ms + 1);
-    finished(h.feed(step + config.defrost_duration_ms - config.defrost_tolerance_ms - 1, { DEFROST_REQUEST: true }), "FAIL");
+    h.feed(step, { DEFROST_REQUEST: true, STATE: "DEFROST", VALVE_CMD: 0 });
+    h.until(step + 250, step + 30000, { DEFROST_REQUEST: true, STATE: "DEFROST", VALVE_CMD: 0 });
+    finished(h.feed(step + 30250, { DEFROST_REQUEST: true }), "FAIL");
 });
 
-it("T03 fails if telemetry does not return within the blackout limit", () => {
+it("T03 fails if DEFROST never returns to NORMAL", () => {
     const h = harness("T03");
     h.baseline();
-    h.feed(step, { DEFROST_REQUEST: true });
-    h.service.observeTelemetryLoss(epoch + step, epoch + step + config.max_sample_age_ms + 1);
+    h.until(step, step + config.defrost_duration_ms + config.defrost_tolerance_ms, {
+        DEFROST_REQUEST: true, STATE: "DEFROST", VALVE_CMD: 0,
+    });
     finished(h.service.tick(epoch + step + config.defrost_duration_ms + config.defrost_tolerance_ms + 1), "FAIL");
 });
 
-it("T03 treats stale cached readings as expected during the blackout but requires recovery", () => {
+it("T03 treats a telemetry blackout as ERROR even during DEFROST", () => {
     const h = harness("T03");
     h.baseline();
-    h.feed(step, { DEFROST_REQUEST: true });
-    h.service.observeTelemetryLoss(epoch + step, epoch + step + config.max_sample_age_ms + 1);
-    assert.equal(h.service.tick(epoch + step + config.defrost_duration_ms).status, "RUNNING");
-    finished(h.service.tick(epoch + step + config.defrost_duration_ms + config.defrost_tolerance_ms + 1), "FAIL");
+    h.feed(step, { DEFROST_REQUEST: true, STATE: "DEFROST", VALVE_CMD: 0 });
+    finished(h.service.tick(epoch + step + config.max_sample_age_ms + 1), "ERROR");
 });

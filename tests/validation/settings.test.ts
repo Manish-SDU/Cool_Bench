@@ -54,7 +54,7 @@ it("maps the current app configuration, including reference, targets and timing 
         minimumValveOpeningIncreasePercent: 5, maximumResponseTimeMilliseconds: 5000,
     });
     assert.deepEqual(settings.defrost, {
-        maximumPowerdownEntryTimeMilliseconds: 2000, minimumDurationMilliseconds: 33000,
+        maximumEntryTimeMilliseconds: 2000, minimumDurationMilliseconds: 33000,
         maximumDurationMilliseconds: 37000, minimumRecoveryDurationMilliseconds: 5000,
     });
     assert.equal(settings.referenceName, config.reference_id);
@@ -91,7 +91,7 @@ it("copies the reference table and leaves approval unchanged", () => {
     point.saturationTemperatureCelsius = 99;
     assert.deepEqual(original, config);
     assert.equal(original.approval, null);
-    assert.equal(config.id, "TEST-PARAMS-v0.4-DRAFT");
+    assert.equal(config.id, "TEST-PARAMS-v0.4-T03-POWERED-ON-DRAFT");
 });
 
 it("rejects malformed app configuration before constructing settings", () => {
@@ -159,8 +159,10 @@ it("T02 checks pressure against its target, not peak-to-peak variation", () => {
 it("T03 passes with JP's defrost duration and recovery observation", () => {
     const samples = baseline();
     samples.push(reading(stepTime, { DEFROST_REQUEST: true }));
-    samples.push(reading(stepTime + 250, { DEFROST_REQUEST: true, STATE: "DEFROST" }));
     const recoveryTime = stepTime + 250 + config.defrost_duration_ms;
+    for (let ms = stepTime + 250; ms < recoveryTime; ms += 250) {
+        samples.push(reading(ms, { DEFROST_REQUEST: true, STATE: "DEFROST", VALVE_CMD: 0 }));
+    }
     for (let ms = recoveryTime; ms <= recoveryTime + config.recovery_hold_ms; ms += 250) {
         samples.push(reading(ms, { DEFROST_REQUEST: true, STATE: "NORMAL" }));
     }

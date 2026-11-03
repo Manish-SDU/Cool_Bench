@@ -37,7 +37,7 @@ export function mapTestValidationSettings(criteria: Criteria, mode: Mode): TestV
             maximumResponseTimeMilliseconds: config.high_response_timeout_ms,
         },
         defrost: {
-            maximumPowerdownEntryTimeMilliseconds: config.powerdown_entry_timeout_ms,
+            maximumEntryTimeMilliseconds: config.defrost_entry_timeout_ms,
             minimumDurationMilliseconds: config.defrost_duration_ms - config.defrost_tolerance_ms,
             maximumDurationMilliseconds: config.defrost_duration_ms + config.defrost_tolerance_ms,
             minimumRecoveryDurationMilliseconds: config.recovery_hold_ms,

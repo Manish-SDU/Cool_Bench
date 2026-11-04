@@ -31,7 +31,7 @@ SERVICE = "http://127.0.0.1:8765/api/telemetry"
 PERIOD_S = 0.5
 STATE_CODES = {0: "INIT", 1: "NORMAL", 2: "DEFROST", 3: "FAULT"}  # provisional, baseline v0.2 section 3
 
-def read_registers(host, port, count, address, framer = FramerType.SOCKET) -> list[int]:
+def read_registers(host, port, address, count, framer = FramerType.SOCKET) -> list[int]:
     """Read registers from the Modbus TCP controller and return a list of values."""
     client = ModbusTcpClient(host= host, port=port, timeout=2)
     if not client.connect():

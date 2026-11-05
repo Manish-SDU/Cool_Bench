@@ -32,12 +32,15 @@ open point **A11**).
 If a value can't be read during ordinary operation, return `None` for it. Never
 make one up.
 
-T03 now follows JP's powered-on proposal (3 November): Alsmart stays on,
+T03 follows JP's powered-on clarification (5 November): Alsmart stays on,
 reports NORMAL → DEFROST → NORMAL, and holds `VALVE_CMD` at exactly 0% during
-the 35-second DEFROST interval. Continue publishing fresh samples throughout.
+the 35-second DEFROST interval (30 s active defrost plus 5 s drip-off, both
+reported as DEFROST), followed by another 5 s of NORMAL recovery. Continue publishing fresh samples throughout.
 Normal SH control/calculations are not judged during DEFROST, but the current
 schema still requires finite sensor values, valid sensor status and the other
-mapped fields. Confirm their availability with JP; never invent missing values.
+mapped fields. JP expects state, valve command, alarm status, sensor validity,
+temperature and pressure to remain readable. Verify the full mapping and actual
+availability against Alsmart, including version and request inputs; never invent missing values.
 SH and valve must return to their normal bands for the recovery hold.
 Every read failure, including during DEFROST, publishes `DISCONNECTED` and
 terminates the test as ERROR. There is no expected-blackout suppression.

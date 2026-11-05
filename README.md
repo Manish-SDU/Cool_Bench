@@ -55,8 +55,12 @@ Mock practice now uses JP's draft
 [COOL-BENCH Test Parameters v0.4 – R513A Revision](https://docs.google.com/document/d/1d-QtQzfk8pB0gbC9qKqjvzeN9OTK9_tTBcfhF3Svi_I/edit)
 and the
 [controller behaviour note](https://docs.google.com/document/d/1w6wRX0-cEqg_7jXPjQ9KqcxbOCoA_yQRefZY0vL1Wws/edit).
-T03 follows JP's powered-on proposal (3 November): Alsmart stays on, suspends
-normal SH control, and reports DEFROST with a 0% valve command. This supersedes
+T03 follows JP's powered-on proposal, clarified on 5 November: Alsmart stays on,
+suspends normal SH control, and reports DEFROST with a 0% valve command for
+30 seconds of simulated active defrost plus 5 seconds of drip-off. Both phases
+remain in DEFROST; the separate 5-second recovery starts only after NORMAL returns.
+JP expects state, valve command, alarm status, sensor validity, temperature and
+pressure to remain readable; actual availability still needs live verification. This supersedes
 the earlier telemetry-blackout assumption. These values and the final behaviour
 are **not approved yet**, so live mode stays locked.
 
@@ -69,7 +73,7 @@ are **not approved yet**, so live mode stays locked.
 | Normal valve band | 20–80 % (carried over from v0.1; v0.4 leaves it to the control law) |
 | T02 step | +5 °C (−4 → +1 °C, SH ≈ 11 K); SH must rise ≥ 4 K and valve ≥ 5 points within 5 s |
 | T03 entry | DEFROST within 2 s of one new request |
-| T03 sequence | 35 s ± 2 s in DEFROST, then NORMAL; fresh telemetry throughout |
+| T03 sequence | 35 s (30 s active + 5 s drip-off), with draft ±2 s tolerance, then NORMAL; fresh telemetry throughout |
 | T03 valve command | Exactly 0% on every observed DEFROST sample |
 | T03 recovery | 5 s of fresh NORMAL telemetry with SH and valve back in band |
 | Setup timeout | 10 s |
@@ -95,8 +99,11 @@ Open design and implementation questions:
   during DEFROST. The existing telemetry schema still requires finite sensor
   fields, valid sensors, version, quality and fresh timestamps throughout.
   Missing/stale/disconnected data gives ERROR, not an expected blackout.
-  JP/Matús must confirm the final behaviour and limits against Alsmart; a mock
-  PASS does not validate the controller or physical valve movement.
+  JP has clarified the intended signals and timer semantics; Matús review,
+  Alsmart implementation/live verification and engineering approval of the
+  entry deadline, timing tolerance and normal bands remain pending. The software
+  sees one DEFROST state, so it cannot independently verify the 30/5-second
+  internal split. A mock PASS does not validate the controller or physical valve movement.
 - Gustavo confirmed the reference examples are mathematically correct but
   cautioned that the T02 endpoint of about 11 K is not a realistic efficient
   operating condition. The team must confirm the transient test and limits.

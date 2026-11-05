@@ -59,6 +59,28 @@ it("completed T03 recordings skip SH control calculations only during DEFROST", 
     assert.equal(validator.validateDefrost(samples).verdict, "FAIL");
 });
 
+for (const elapsed of [15000, 32000]) {
+    for (const [field, value, verdict] of [
+        ["ALARM_ACTIVE", true, "FAIL"],
+        ["SENSOR_VALID", false, "ERROR"],
+        ["VALVE_CMD", 1, "FAIL"],
+        ["transport_quality", "DISCONNECTED", "ERROR"],
+    ] as const) {
+        it(`T03 rejects ${field}=${value} at ${elapsed / 1000} s, including drip-off`, () => {
+            const validator = new TestValidationService(mapTestValidationSettings(config, "MOCK"));
+            const samples = recording("validateDefrost");
+            const first = samples.find(sample => sample.STATE === "DEFROST");
+            assert.ok(first);
+            const startedAt = first.recordedAtMilliseconds;
+            assert.ok(startedAt !== null);
+            const affected = samples.find(sample => sample.recordedAtMilliseconds === startedAt + elapsed);
+            assert.ok(affected);
+            Object.assign(affected, { [field]: value });
+            assert.equal(validator.validateDefrost(samples).verdict, verdict);
+        });
+    }
+}
+
 function recording(method: keyof ITestValidationService): ControllerSample[] {
     const samples: ControllerSample[] = [];
     for (let ms = 0; ms <= config.baseline_hold_ms; ms += 250) samples.push(reading(ms));

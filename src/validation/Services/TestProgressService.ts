@@ -210,7 +210,7 @@ export class TestProgressService implements ITestProgressService {
                     return this.fail("The controller entered DEFROST too late.", "Defrost entry deadline");
                 }
                 this.recordCheck("Defrost entry deadline", true, `DEFROST entered in ${elapsed} ms; limit ${this.settings.defrost.maximumEntryTimeMilliseconds} ms.`);
-                this.move("DEFROST", sample.recordedAtMilliseconds, "Observing DEFROST and the 0% valve command.");
+                this.move("DEFROST", sample.recordedAtMilliseconds, "Observing DEFROST, including drip-off: fresh telemetry, inactive alarms, valid sensors and 0% valve command.");
             } else if (sample.STATE !== "NORMAL") {
                 return this.fail("Unexpected controller state while waiting for DEFROST.", "Defrost state sequence");
             }
@@ -226,7 +226,7 @@ export class TestProgressService implements ITestProgressService {
                     return this.fail("Defrost duration is outside the configured limits.", "Defrost duration");
                 }
                 this.recordCheck("Defrost duration", true, `DEFROST lasted ${duration} ms; allowed ${rules.minimumDurationMilliseconds}-${rules.maximumDurationMilliseconds} ms.`);
-                this.move("RECOVERY", sample.recordedAtMilliseconds, "NORMAL returned. Observing superheat and valve recovery.");
+                this.move("RECOVERY", sample.recordedAtMilliseconds, `NORMAL returned. Observing superheat and valve recovery for another ${rules.minimumRecoveryDurationMilliseconds / 1000} seconds.`);
             } else {
                 return this.fail("Unexpected controller state during DEFROST.", "Defrost state sequence");
             }

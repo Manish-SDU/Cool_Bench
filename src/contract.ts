@@ -168,11 +168,11 @@ export const R513A_DRAFT_POINTS: [number, number][] = [
 ];
 
 // Draft values from "COOL-BENCH Test Parameters v0.4" (JP, 1 Nov 2026).
-// T03 uses JP's powered-on proposal of 3 Nov 2026, pending final agreement.
+// JP clarified T03 on 5 Nov: 30 s active + 5 s drip-off in DEFROST, then 5 s NORMAL recovery.
 // The 20-80 % valve band is carried over from v0.1 until the control law is confirmed.
 // Unapproved: approval stays null, so live mode remains locked.
 export const DEMO_CRITERIA: Criteria = {
-  id: 'TEST-PARAMS-v0.4-T03-POWERED-ON-DRAFT', baseline_id: 'Test Parameters v0.4 + JP powered-on T03 proposal (3 Nov); refrigerant confirmation pending', approval: null,
+  id: 'TEST-PARAMS-v0.4-T03-POWERED-ON-DRAFT', baseline_id: 'Test Parameters v0.4 + JP powered-on T03 clarification (5 Nov); refrigerant confirmation pending', approval: null,
   controller_app_version: 'synthetic-demo-1',
   reference_id: 'Provisional R513A mock reference only; final refrigerant confirmation pending',
   pressure_unit: 'bar(a)', reference_points: R513A_DRAFT_POINTS,

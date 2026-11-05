@@ -246,6 +246,19 @@ it("T03 accepts DEFROST on the request sample", () => {
     assert.equal(h.feed(step, { DEFROST_REQUEST: true, STATE: "DEFROST", VALVE_CMD: 0 }).stage, "DEFROST");
 });
 
+it("T03 keeps 30 s active defrost and 5 s drip-off in DEFROST, then observes another 5 s in NORMAL", () => {
+    const h = harness("T03");
+    h.baseline();
+    const defrost = { DEFROST_REQUEST: true, STATE: "DEFROST", VALVE_CMD: 0, T_SUCTION: 5, T_SAT: 99, SH: 99 } as const;
+    assert.equal(h.feed(step, defrost).stage, "DEFROST");
+    assert.equal(h.until(step + 250, step + 30000, defrost).stage, "DEFROST");
+    assert.equal(h.until(step + 30250, step + 34750, defrost).stage, "DEFROST");
+    const recoveryAt = step + 35000;
+    assert.equal(h.feed(recoveryAt, { DEFROST_REQUEST: true }).stage, "RECOVERY");
+    assert.equal(h.until(recoveryAt + 250, recoveryAt + 4750).status, "RUNNING");
+    finished(h.feed(recoveryAt + 5000), "PASS");
+});
+
 it("T03 fails if NORMAL continues beyond the DEFROST entry window", () => {
     const h = harness("T03");
     h.baseline();

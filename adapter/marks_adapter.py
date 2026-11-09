@@ -8,7 +8,7 @@ and publishes one normalized sample to the local workflow service.
 
 Only read_controller() needs real work. Never write to the controller from here.
 """
-
+import struct
 import argparse
 from itertools import count
 import json
@@ -30,21 +30,79 @@ UNIT_ID = 255  # Modbus unit ID of the controller
 SERVICE = "http://127.0.0.1:8765/api/telemetry"
 PERIOD_S = 0.5
 STATE_CODES = {0: "INIT", 1: "NORMAL", 2: "DEFROST", 3: "FAULT"}  # provisional, baseline v0.2 section 3
+WORD_ORDER = "big" 
+BLOCKS = [(5001, 7), (41000, 2)] # List of registers from which the count starts and the count of registers to read. Each block is a tuple (start, count).
+HEARTBEAT_TIMEOUT_S = 3.0
+PRESSURE_IS_GAUGE = True  # If True, the pressure is in bar(g), otherwise in bar(a)
+ATMOSPHERIC_BAR = 1.013  
 
-def read_registers(host, port, address, count, framer = FramerType.SOCKET) -> list[int]:
+_last_rtc = None
+_last_change = None
+
+def read_registers(host, port, address, count) -> list[int]:
     """Read registers from the Modbus TCP controller and return a list of values."""
-    client = ModbusTcpClient(host= host, port=port, timeout=2)
+    client = ModbusTcpClient(host= host, port=port, timeout=3)
     if not client.connect():
         raise ConnectionError(f"Failed to connect to Modbus server at {host}:{port}")
     try:
-       rr = client.read_holding_registers(address=address, count=count, device_id=255)
+       rr = client.read_holding_registers(address=address, count=count, device_id=UNIT_ID)
        if rr.isError():
-           raise IOError(f"Modbus read error: {address}:{rr}")
+           raise IOError(f"Modbus read error at register {address}: {rr}")
        return rr.registers
     except ModbusException as e:
         raise ConnectionError(f"Modbus failure at host {address}:{rr} ") from e
     finally:
         client.close()
+
+
+
+def read_blocks(host, port, blocks) -> dict[int, int]:
+    client = ModbusTcpClient(host= host, port=port, timeout=3)
+    if not client.connect():
+        raise ConnectionError(f"Failed to connect to Modbus server at {host}:{port}")
+    values = {}
+    try: 
+        for start, count in blocks:
+            rr = client.read_holding_registers(address=start, count=count, device_id=255)
+            if rr.isError():
+                raise IOError(f"Modbus read error at register {start}: {rr}")
+            values.update({start + i: value for i, value in enumerate(rr.registers)})
+        return values
+    except ModbusException as e:
+        raise ConnectionError(f"Modbus failure at host {host}:{port} ") from e
+    finally:    
+        client.close()
+
+def to_u32(values, addr):
+    a, b = values[addr], values[addr + 1]
+    if WORD_ORDER == "big":
+        high, low = a, b
+    else:
+        high, low = b, a
+    return (high << 16) | low
+
+def to_f32(values, addr):
+    raw = to_u32(values, addr)
+    return struct.unpack(">f", struct.pack(">I", raw))[0]
+
+def check_heartbeat(rtc: int) -> None:
+    global _last_rtc, _last_change
+    now = time.monotonic()
+    if rtc != _last_rtc:
+        _last_rtc, _last_change = rtc, now
+    elif now - _last_change > HEARTBEAT_TIMEOUT_S:
+        raise RuntimeError(f"Controller clock frozen at {rtc} for over {HEARTBEAT_TIMEOUT_S}s")
+
+def decode(values: dict) -> dict:
+    p = to_f32(values, 6056)
+    if PRESSURE_IS_GAUGE:
+        p += ATMOSPHERIC_BAR
+    return {
+        "t_suction": to_f32(values, 6054),
+        "p_evap": p,
+        "valve": to_f32(values, 6063),
+        "alarm": any(values[a] for a in (6058, 6059, 6060, 6061)),
+    }
 
 def read_controller(host, port) -> dict:
     #"""TODO (Marks): read the real controller via Modbus or MQTT and return raw values.
@@ -53,9 +111,9 @@ def read_controller(host, port) -> dict:
     #SH in K, valve command in 0-100 %, state as the raw integer code, flags as bools.
     #Raise an exception if the read fails; the loop then publishes DISCONNECTED.
     #"""
-    regs = read_registers(host, port, 6000, 1)
-
-    raise NotImplementedError("Implement the Modbus/MQTT read here.")
+    values = read_blocks(host, port, BLOCKS)
+    check_heartbeat(to_u32(values, 6075))
+    return decode(values)
 
 
 def fake_controller() -> dict:
@@ -100,21 +158,33 @@ def main() -> None:
     parser.add_argument("--host", default=CONTROLLER_HOST, help="Modbus TCP host")
     parser.add_argument("--port", type=int, default=CONTROLLER_PORT, help="Modbus TCP port")
     parser.add_argument("--id", action="store_true", help = "read the controller app ID once, print it, and exit")
+    parser.add_argument("--blocks", action="store_true", help="read BLOCKS once, print raw and decoded values, exit")
     args = parser.parse_args()
 
     if args.id:
-        regs = read_registers(args.host, args.port, 6000, 2)
+        regs = read_registers(args.host, args.port, 5002, 2)
         print(f"Connected to {args.host}:{args.port}")
-        print(f"Raw registers at 6000: {regs}")
+        for i, value in enumerate(regs):
+            print(f"Register {5002 + i}: {value}")
+        return
+    
+    if args.blocks:
+        values = read_blocks(args.host, args.port, BLOCKS)
+        print(f"Connected to {args.host}:{args.port}")
+        print("Raw registers:")
+        for addr in sorted(values):
+            print(f"  {addr}: {values[addr]}")
+        print("Decoded:")
+        print(decode(values))
         return
 
     print(f"Publishing to {args.service} every {PERIOD_S}s. Ctrl+C to stop.")
     while True:
         try:
-            sample = normalize(fake_controller(), "MOCK") if args.fake else normalize(read_controller(), "LIVE_VALID")
+            sample = normalize(fake_controller(), "MOCK") if args.fake else normalize(read_controller(args.host, args.port), "LIVE_VALID")
         except Exception as exc:  # any read failure must be visible, never a silent old value
             print(f"Read failed: {exc}")
-            sample = normalize(read_controller(args.host, args.port), "LIVE_VALID")
+            sample = normalize(None, "DISCONNECTED")
         try:
             publish(sample, args.service)
         except OSError as exc:

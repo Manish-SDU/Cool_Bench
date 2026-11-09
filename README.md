@@ -110,6 +110,16 @@ Open design and implementation questions:
 
 Still open before live mode:
 
+- Marks's Modbus TCP groundwork and raw register diagnostics are integrated, along
+  with Matús's incomplete-recovery verdict and simulated fault-status fixes.
+  The [candidate register map](adapter/README_MARKS.md#markss-candidate-register-map-9-november)
+  records Marks's 9 November input; decoding, missing state/request/sensor tags
+  and real readings are not yet verified.
+- Marks reports that `T_SAT` and `SH` need external computation. Guided tests
+  currently expect controller-reported values; computing both from our own
+  reference would not independently validate Alsmart's SH calculation.
+  JP/Matús must agree on reported versus derived telemetry before changing that
+  contract. Live mode remains locked; no computed substitutes are fabricated.
 - Final refrigerant confirmation and an approved independent reference table
   (source, version and dew-point choice signed off by Mechatronics).
 - Verified PLC/app version ID (`controller_app_version`).

@@ -20,6 +20,18 @@ Record normal operation with the button released, then detect one request. JP's 
 
 ## Settings
 
+Marks's 9 November register list supplies no controller `T_SAT` or `SH` registers:
+he reports that both need computing. The current input contract still requires
+finite values for both throughout T03, although their calculations are skipped
+during DEFROST. External computation is not wired in as controller telemetry:
+using the same reference to generate and validate the values would not be an
+independent controller-calculation check. JP/Matús must agree the signal contract
+and test scope before this requirement changes.
+
+An otherwise healthy completed recording with less than the configured NORMAL
+recovery duration is incomplete evidence (ERROR), not a controller failure.
+An observed controller failure remains FAIL even when recovery evidence is short.
+
 Use mapTestValidationSettings with the app's Criteria object, then pass the result to TestValidationService:
 
 ```ts

@@ -235,14 +235,19 @@ export class TestValidationService implements ITestValidationService {
             ...durationFailures,
             ...sequenceFailures,
             ...commandFailures,
-            ...recoveryErrors,
             ...recoveryStateFailures,
             ...repeatedCycleFailures,
             ...calculationFailures,
             ...baselineFailures,
             ...recoveryFailures,
         ];
-        return { verdict: failures.length === 0 ? "PASS" : "FAIL", reasons: failures, checks };
+        if (failures.length > 0) {
+            return { verdict: "FAIL", reasons: failures, checks };
+        }
+        if (recoveryErrors.length > 0) {
+            return { verdict: "ERROR", reasons: recoveryErrors, checks };
+        }
+        return { verdict: "PASS", reasons: [], checks };
     }
 
     private getInputErrors(

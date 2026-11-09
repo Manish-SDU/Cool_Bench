@@ -99,7 +99,8 @@ Open design and implementation questions:
   during DEFROST. The existing telemetry schema still requires finite sensor
   fields, valid sensors, version, quality and fresh timestamps throughout.
   Missing/stale/disconnected data gives ERROR, not an expected blackout.
-  JP has clarified the intended signals and timer semantics; Matús review,
+  JP has clarified the intended signals and timer semantics, and Matús's review
+  fixes are merged. Agreement on reported versus computed T_SAT/SH,
   Alsmart implementation/live verification and engineering approval of the
   entry deadline, timing tolerance and normal bands remain pending. The software
   sees one DEFROST state, so it cannot independently verify the 30/5-second

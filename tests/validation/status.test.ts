@@ -81,7 +81,27 @@ for (const elapsed of [15000, 32000]) {
     }
 }
 
-function recording(method: keyof ITestValidationService): ControllerSample[] {
+it("T03 reports an unfinished healthy recovery recording as ERROR", () => {
+    const validator = new TestValidationService(mapTestValidationSettings(config, "MOCK"));
+    const result = validator.validateDefrost(recording("validateDefrost", 2000));
+    assert.equal(result.verdict, "ERROR");
+    assert.ok(result.reasons.includes("Continue recording NORMAL telemetry after defrost to check recovery."));
+    assert.ok(result.checks.some(check => check.name === "Recovery observation duration" && !check.passed));
+});
+
+it("T03 keeps an observed controller failure as FAIL when recovery recording is unfinished", () => {
+    const validator = new TestValidationService(mapTestValidationSettings(config, "MOCK"));
+    const samples = recording("validateDefrost", 2000);
+    const defrost = samples.find(sample => sample.STATE === "DEFROST");
+    assert.ok(defrost);
+    defrost.VALVE_CMD = 1;
+    const result = validator.validateDefrost(samples);
+    assert.equal(result.verdict, "FAIL");
+    assert.ok(result.checks.some(check => check.name === "Defrost valve command" && !check.passed));
+    assert.ok(result.checks.some(check => check.name === "Recovery observation duration" && !check.passed));
+});
+
+function recording(method: keyof ITestValidationService, recoveryMilliseconds = config.recovery_hold_ms): ControllerSample[] {
     const samples: ControllerSample[] = [];
     for (let ms = 0; ms <= config.baseline_hold_ms; ms += 250) samples.push(reading(ms));
     const stepTime = config.baseline_hold_ms + 250;
@@ -93,7 +113,7 @@ function recording(method: keyof ITestValidationService): ControllerSample[] {
         for (let ms = stepTime + 250; ms < recoveryTime; ms += 250) {
             samples.push(reading(ms, { DEFROST_REQUEST: true, STATE: "DEFROST", VALVE_CMD: 0 }));
         }
-        for (let ms = recoveryTime; ms <= recoveryTime + config.recovery_hold_ms; ms += 250) {
+        for (let ms = recoveryTime; ms <= recoveryTime + recoveryMilliseconds; ms += 250) {
             samples.push(reading(ms, {
                 DEFROST_REQUEST: true, STATE: "NORMAL",
             }));

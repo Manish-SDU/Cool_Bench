@@ -50,3 +50,11 @@ gives ERROR (never PASS). That's intended.
 
 Work on your own branch (`git switch -c marks-adapter`) and only touch the
 `adapter/` folder, so we don't step on each other. Questions → ask me 🙂
+
+
+How to use the test server and the adapter:
+
+```powershell
+python adapter/fake_controller_server.py #starts the server so it can be connected to 
+python adapter/marks_adapter.py --blocks --port 5020  #to connect and read data from the fake server
+```

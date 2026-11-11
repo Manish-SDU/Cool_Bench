@@ -8,6 +8,7 @@ and publishes one normalized sample to the local workflow service.
 
 Only read_controller() needs real work. Never write to the controller from here.
 """
+from email import parser
 import struct
 import argparse
 from itertools import count
@@ -187,7 +188,16 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=CONTROLLER_PORT, help="Modbus TCP port")
     parser.add_argument("--id", action="store_true", help = "read the controller app ID once, print it, and exit")
     parser.add_argument("--blocks", action="store_true", help="read BLOCKS once, print raw and decoded values, exit")
+    parser.add_argument("--read", type=int, metavar="ADDR", help="read raw registers from ADDR, print them, exit")
+    parser.add_argument("--count", type=int, default=1, help="how many registers to read with --read")
     args = parser.parse_args()
+
+    if args.read is not None:
+        regs = read_registers(args.host, args.port, args.read, args.count)
+        print(f"Connected to {args.host}:{args.port}")
+        for i, value in enumerate(regs):
+            print(f"  register {args.read + i}: {value}")
+        return
 
     if args.id:
         regs = read_registers(args.host, args.port, 5002, 2)

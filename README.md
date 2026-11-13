@@ -99,7 +99,12 @@ Open design and implementation questions:
   during DEFROST. The existing telemetry schema still requires finite sensor
   fields, valid sensors, version, quality and fresh timestamps throughout.
   Missing/stale/disconnected data gives ERROR, not an expected blackout.
+<<<<<<< HEAD
   JP has clarified the intended signals and timer semantics; Matús review,
+=======
+  JP has clarified the intended signals and timer semantics, and Matús's review
+  fixes are merged. Agreement on reported versus computed T_SAT/SH,
+>>>>>>> 295c0d447ec801f15cb0e66c9e78c8c073ef7f4c
   Alsmart implementation/live verification and engineering approval of the
   entry deadline, timing tolerance and normal bands remain pending. The software
   sees one DEFROST state, so it cannot independently verify the 30/5-second
@@ -110,6 +115,19 @@ Open design and implementation questions:
 
 Still open before live mode:
 
+<<<<<<< HEAD
+=======
+- Marks's Modbus TCP groundwork and raw register diagnostics are integrated, along
+  with Matús's incomplete-recovery verdict and simulated fault-status fixes.
+  The [candidate register map](adapter/README_MARKS.md#markss-candidate-register-map-9-november)
+  records Marks's 9 November input; decoding, missing state/request/sensor tags
+  and real readings are not yet verified.
+- Marks reports that `T_SAT` and `SH` need external computation. Guided tests
+  currently expect controller-reported values; computing both from our own
+  reference would not independently validate Alsmart's SH calculation.
+  JP/Matús must agree on reported versus derived telemetry before changing that
+  contract. Live mode remains locked; no computed substitutes are fabricated.
+>>>>>>> 295c0d447ec801f15cb0e66c9e78c8c073ef7f4c
 - Final refrigerant confirmation and an approved independent reference table
   (source, version and dew-point choice signed off by Mechatronics).
 - Verified PLC/app version ID (`controller_app_version`).

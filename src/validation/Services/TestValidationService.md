@@ -16,9 +16,25 @@ Record the configured normal baseline first. Detect the temperature increase fro
 
 ## Defrost
 
+<<<<<<< HEAD
 Record normal operation with the button released, then detect one request. JP's powered-on clarification (5 November) supersedes the earlier blackout assumption: Alsmart reports NORMAL → DEFROST → NORMAL with fresh telemetry throughout. The 35-second DEFROST state includes 30 seconds of simulated active defrost and 5 seconds of drip-off, with exactly 0% valve command throughout both phases. The software observes the combined state duration, not the internal phase split. Check entry within the configured deadline and duration with the draft ±2 s tolerance. Only after NORMAL returns, observe another 5 s of recovery with normal valve control resumed. SH calculations and normal bands are evaluated in baseline and recovery, not during DEFROST. JP expects state, valve command, alarm status, sensor validity, temperature and pressure to remain readable. The current telemetry schema still requires finite sensor values and valid sensor status throughout; alarms and faults remain FAIL, invalid sensors and missing/stale telemetry remain ERROR. A second request or repeated DEFROST cycle is rejected. This checks reported state and command, not physical valve movement. Matús review, Alsmart implementation/live verification and engineering approval of limits remain pending.
+=======
+Record normal operation with the button released, then detect one request. JP's powered-on clarification (5 November) supersedes the earlier blackout assumption: Alsmart reports NORMAL → DEFROST → NORMAL with fresh telemetry throughout. The 35-second DEFROST state includes 30 seconds of simulated active defrost and 5 seconds of drip-off, with exactly 0% valve command throughout both phases. The software observes the combined state duration, not the internal phase split. Check entry within the configured deadline and duration with the draft ±2 s tolerance. Only after NORMAL returns, observe another 5 s of recovery with normal valve control resumed. SH calculations and normal bands are evaluated in baseline and recovery, not during DEFROST. JP expects state, valve command, alarm status, sensor validity, temperature and pressure to remain readable. The current telemetry schema still requires finite sensor values and valid sensor status throughout; alarms and faults remain FAIL, invalid sensors and missing/stale telemetry remain ERROR. A second request or repeated DEFROST cycle is rejected. This checks reported state and command, not physical valve movement. Matús's review fixes are merged; agreement on reported versus computed T_SAT/SH, Alsmart implementation/live verification and engineering approval of limits remain pending.
+>>>>>>> 295c0d447ec801f15cb0e66c9e78c8c073ef7f4c
 
 ## Settings
+
+Marks's 9 November register list supplies no controller `T_SAT` or `SH` registers:
+he reports that both need computing. The current input contract still requires
+finite values for both throughout T03, although their calculations are skipped
+during DEFROST. External computation is not wired in as controller telemetry:
+using the same reference to generate and validate the values would not be an
+independent controller-calculation check. JP/Matús must agree the signal contract
+and test scope before this requirement changes.
+
+An otherwise healthy completed recording with less than the configured NORMAL
+recovery duration is incomplete evidence (ERROR), not a controller failure.
+An observed controller failure remains FAIL even when recovery evidence is short.
 
 Use mapTestValidationSettings with the app's Criteria object, then pass the result to TestValidationService:
 

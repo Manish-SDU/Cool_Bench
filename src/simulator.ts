@@ -42,7 +42,7 @@ export class Simulator {
       T_SUCTION: this.temperature, P_EVAP: this.pressure, T_SAT: saturation, SH: sh,
       VALVE_CMD: state !== 'NORMAL' ? 0 : Math.max(0, Math.min(100, 40 + (sh - 6) * 5)),
       STATE: state, DEFROST_REQUEST: this.defrost, FAULT_REQUEST: this.fault,
-      SENSOR_VALID: !this.fault, ALARM_ACTIVE: this.fault, APP_VERSION: 'synthetic-demo-1',
+      SENSOR_VALID: true, ALARM_ACTIVE: this.fault, APP_VERSION: 'synthetic-demo-1',
     };
     this.previousSample = sample;
     return sample;

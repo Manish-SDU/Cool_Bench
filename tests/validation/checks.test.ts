@@ -79,6 +79,37 @@ it("does not mark semantic checks passed when required fields are unusable", () 
     assert.equal(h.workflow.run.checks.some(item => item.name === "Connection quality"), false);
 });
 
+it("allows unavailable T_SAT and SH only during the T03 DEFROST interval", () => {
+    const h = harness("T03");
+    h.until(0, 3000);
+    h.simulator.defrost = true;
+    for (let ms = 3250; ms <= 50000 && h.workflow.run.status === "RUNNING"; ms += 250) {
+        const sample = h.simulator.sample(epoch + ms);
+        if (sample.STATE === "DEFROST") {
+            sample.T_SAT = null;
+            sample.SH = null;
+        }
+        h.workflow.ingest(sample, epoch + ms);
+    }
+
+    assert.equal(h.workflow.run.status, "PASS");
+    assert.ok(h.workflow.run.samples.some(sample => sample.STATE === "DEFROST" && sample.T_SAT === null && sample.SH === null));
+});
+
+it("does not accept a T02 superheat rise below the current 5 K draft target", () => {
+    const h = harness("T02");
+    h.until(0, 3000);
+    const baseline = h.workflow.run.samples.at(-1);
+    assert.ok(baseline?.SH !== null && baseline?.SH !== undefined);
+    h.simulator.temperature = 1;
+    for (let ms = 3250; ms <= 8500 && h.workflow.run.status === "RUNNING"; ms += 250) {
+        h.feed(ms, { SH: baseline.SH + 4.9 });
+    }
+
+    assert.equal(h.workflow.run.status, "FAIL");
+    assert.equal(check(h.workflow.run.checks, "Superheat increase").passed, false);
+});
+
 it("records an actual application error for malformed transport packets", () => {
     const h = harness();
     h.workflow.ingest({ SH: "bad" }, epoch);

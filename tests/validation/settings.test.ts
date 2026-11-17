@@ -50,7 +50,7 @@ it("maps the current app configuration, including reference, targets and timing 
         temperatureToleranceCelsius: 0.5, pressureToleranceBar: 0.1,
     });
     assert.deepEqual(settings.highSuperheat, {
-        minimumTemperatureIncreaseKelvin: 5, minimumSuperheatIncreaseKelvin: 4,
+        minimumTemperatureIncreaseKelvin: 5, minimumSuperheatIncreaseKelvin: 5,
         minimumValveOpeningIncreasePercent: 5, maximumResponseTimeMilliseconds: 5000,
     });
     assert.deepEqual(settings.defrost, {

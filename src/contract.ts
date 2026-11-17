@@ -161,24 +161,25 @@ export function referenceTemperature(config: Criteria, pressure: number): number
   throw new Error('No reference interval.');
 }
 
-// Provisional R513A mock-only points; do not use for live acceptance until the refrigerant is confirmed.
+// Candidate R513A dew-point points for mock practice only; Gustavo's revised
+// reference and final acceptance values still need review and approval.
 export const R513A_DRAFT_POINTS: [number, number][] = [
   [1.783, -16], [1.855, -15], [1.93, -14], [2.006, -13], [2.085, -12], [2.167, -11], [2.251, -10],
   [2.337, -9], [2.425, -8], [2.517, -7], [2.611, -6], [2.707, -5], [2.807, -4],
 ];
 
-// Draft values from "COOL-BENCH Test Parameters v0.4" (JP, 1 Nov 2026).
-// JP clarified T03 on 5 Nov: 30 s active + 5 s drip-off in DEFROST, then 5 s NORMAL recovery.
+// Draft values from "COOL-BENCH Test Parameters v0.4" with JP's 17 Nov clarifications.
+// The controller mapping, final acceptance values and approval remain pending.
 // The 20-80 % valve band is carried over from v0.1 until the control law is confirmed.
 // Unapproved: approval stays null, so live mode remains locked.
 export const DEMO_CRITERIA: Criteria = {
-  id: 'TEST-PARAMS-v0.4-T03-POWERED-ON-DRAFT', baseline_id: 'Test Parameters v0.4 + JP powered-on T03 clarification (5 Nov); refrigerant confirmation pending', approval: null,
+  id: 'TEST-PARAMS-v0.4-T03-POWERED-ON-DRAFT', baseline_id: 'Test Parameters v0.4 + JP controller/T03 clarification (17 Nov 2026); acceptance pending', approval: null,
   controller_app_version: 'synthetic-demo-1',
-  reference_id: 'Provisional R513A mock reference only; final refrigerant confirmation pending',
+  reference_id: 'Candidate R513A dew-point mock reference; revised table and acceptance approval pending',
   pressure_unit: 'bar(a)', reference_points: R513A_DRAFT_POINTS,
   target_temperature_c: -4, target_pressure_bar: 2.25, temperature_tolerance_c: 0.5,
   pressure_tolerance_bar: 0.1, sh_tolerance_k: 1, normal_sh_min_k: 4, normal_sh_max_k: 8,
-  valve_min_pct: 20, valve_max_pct: 80, high_temperature_step_c: 5, high_sh_increase_k: 4,
+  valve_min_pct: 20, valve_max_pct: 80, high_temperature_step_c: 5, high_sh_increase_k: 5,
   high_valve_increase_pct: 5, baseline_hold_ms: 3000, setup_timeout_ms: 10000,
   high_response_timeout_ms: 5000, defrost_entry_timeout_ms: 2000,
   defrost_duration_ms: 35000, defrost_tolerance_ms: 2000,

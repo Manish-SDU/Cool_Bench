@@ -1,9 +1,9 @@
 {
   "id": "TEST-PARAMS-v0.4-T03-POWERED-ON-DRAFT-REPLACE-BEFORE-LIVE",
-  "baseline_id": "Test Parameters v0.4 + JP powered-on T03 clarification (5 Nov); refrigerant confirmation pending",
+  "baseline_id": "Test Parameters v0.4 + JP controller/T03 clarification (17 Nov 2026); acceptance pending",
   "approval": null,
   "controller_app_version": "REPLACE_WITH_VERIFIED_CONTROLLER_APP_VERSION",
-  "reference_id": "Provisional R513A mock reference only; final refrigerant confirmation pending",
+  "reference_id": "Candidate R513A dew-point mock reference; revised table and acceptance approval pending",
   "pressure_unit": "bar(a)",
   "reference_points": [
     [1.783, -16], [1.855, -15], [1.93, -14], [2.006, -13], [2.085, -12], [2.167, -11], [2.251, -10],
@@ -19,7 +19,7 @@
   "valve_min_pct": 20,
   "valve_max_pct": 80,
   "high_temperature_step_c": 5,
-  "high_sh_increase_k": 4,
+  "high_sh_increase_k": 5,
   "high_valve_increase_pct": 5,
   "baseline_hold_ms": 3000,
   "setup_timeout_ms": 10000,

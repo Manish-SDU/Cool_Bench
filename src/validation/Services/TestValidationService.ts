@@ -53,7 +53,7 @@ export class TestValidationService implements ITestValidationService {
         if (baselineEndIndex !== undefined) this.addCheck(checks, "Accepted baseline window", [], "The supplied baseline boundary exists in the recording.");
         const first = samples[baselineEndIndex ?? 0];
         const last = samples[samples.length - 1];
-        if (!first || !last) return { verdict: "ERROR", reasons: ["No controller readings received."], checks };
+        if (!first || !last || first.SH === null) return { verdict: "ERROR", reasons: ["No usable baseline controller readings received."], checks };
         const rules = this.settings.highSuperheat;
 
         let changeIndex = -1;
@@ -112,6 +112,7 @@ export class TestValidationService implements ITestValidationService {
         let maximumValveIncrease = -Infinity;
         for (const [index, reading] of samples.entries()) {
             if (index < changeIndex) continue;
+            if (reading.SH === null) continue;
             const superheatIncrease = reading.SH - first.SH;
             const valveIncrease = reading.VALVE_CMD - first.VALVE_CMD;
             maximumSuperheatIncrease = Math.max(maximumSuperheatIncrease, superheatIncrease);
@@ -378,7 +379,7 @@ export class TestValidationService implements ITestValidationService {
         for (const [index, reading] of readings.entries()) {
             if (reading.STATE !== "NORMAL") stateFailures.push(`Reading ${index + 1}: expected NORMAL state.`);
             if (requireReleasedButton && reading.DEFROST_REQUEST) requestFailures.push(`Reading ${index + 1}: defrost must not be requested during the normal baseline.`);
-            if (reading.SH < normal.minimumSuperheatKelvin || reading.SH > normal.maximumSuperheatKelvin) {
+            if (reading.SH === null || reading.SH < normal.minimumSuperheatKelvin || reading.SH > normal.maximumSuperheatKelvin) {
                 superheatFailures.push(`Reading ${index + 1}: normal superheat is outside the configured range.`);
             }
             if (reading.VALVE_CMD < normal.minimumValveOpeningPercent || reading.VALVE_CMD > normal.maximumValveOpeningPercent) {
@@ -397,6 +398,7 @@ export class TestValidationService implements ITestValidationService {
         const superheatFailures: string[] = [];
         const consistencyFailures: string[] = [];
         for (const [index, reading] of readings.entries()) {
+            if (reading.STATE === "DEFROST") continue;
             const expectedSaturation = this.getReferenceTemperature(reading.P_EVAP)!;
             const expectedSuperheat = reading.T_SUCTION - expectedSaturation;
             if (Math.abs(reading.T_SAT - expectedSaturation) > this.settings.calculationToleranceKelvin) {

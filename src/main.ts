@@ -20,7 +20,7 @@ const benchIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 
 const topics: { id: string; question: string; answer: string }[] = [
   { id: 'superheat', question: 'Superheat', answer: 'SH = suction temperature minus saturation temperature. Saturation temperature comes from pressure and the refrigerant reference. The valve regulates this difference.' },
-  { id: 'refrigerant', question: 'Refrigerant reference', answer: 'The final refrigerant is still awaiting confirmation. Mock practice uses a provisional R513A reference only; it is not approved for live acceptance.' },
+  { id: 'refrigerant', question: 'Refrigerant reference', answer: 'R513A with dew-point saturation is the current working reference. Mock practice uses a candidate table; Gustavo’s revised reference and final accepted test parameters still need review before live acceptance.' },
   { id: 'verdicts', question: 'Results', answer: 'PASS: all checks met. FAIL: valid data, wrong response. ERROR: the run could not be judged. ABORTED: cancelled. Mock results test this app, not the real controller.' },
   { id: 'valve', question: 'Valve command', answer: 'The requested valve opening, from 0 to 100%. It is not a measured position; the bench has no position sensor.' },
   { id: 'live', question: 'Going live', answer: 'Live mode needs Marks’s adapter, approved limits in config/acceptance.local.json, and hardware sign-off. This app reads telemetry only; physical inputs remain operator-controlled.' },
@@ -524,7 +524,7 @@ function guidance(): [Scene, string, string] {
     RESPONSE: selected === 'T02'
       ? ['response', 'Watching the valve respond.', `Hold the inputs steady. The controller has ${c.high_response_timeout_ms / 1000} seconds to respond.`]
       : ['waiting', 'Waiting for DEFROST.', `After the request, the controller should enter DEFROST within ${c.defrost_entry_timeout_ms / 1000} seconds.`],
-    DEFROST: ['defrost', 'Watching the defrost sequence.', `The valve command must stay at 0% through active defrost and drip-off, with fresh telemetry, inactive alarms and valid sensors. Expect NORMAL after ${c.defrost_duration_ms / 1000} seconds (+/- ${c.defrost_tolerance_ms / 1000} seconds). SH control is not judged during DEFROST.`],
+    DEFROST: ['defrost', 'Watching the defrost sequence.', `The valve command must stay at 0% through active defrost and drip-off, with fresh state, valve, alarm, sensor-validity, suction-temperature and pressure data. T_SAT and SH may be unavailable in DEFROST; their availability is still being confirmed. Expect NORMAL after ${c.defrost_duration_ms / 1000} seconds (+/- ${c.defrost_tolerance_ms / 1000} seconds). SH control is not judged during DEFROST.`],
     RECOVERY: ['waiting', 'Back to normal.', `Fresh NORMAL telemetry returned and normal valve control should resume. I’m watching it for another ${c.recovery_hold_ms / 1000} seconds to check SH and valve recovery.`],
   };
   return tips[workflow.stage] ?? ['repair', 'Check the run.', run.reason];
@@ -564,7 +564,7 @@ function renderConfig(): void {
     <p>Reference: ${escape(config.reference_id)}. Pressure: ${escape(config.pressure_unit)}. App: ${escape(config.controller_app_version)}.</p>
     <p>${config.approval ? `Approved by ${escape(config.approval.approved_by)} at ${escape(config.approval.approved_at)}.` : 'All numerical criteria here are demonstration choices, not engineering-approved acceptance limits.'}</p>
     <p>T02: temperature step &ge; ${config.high_temperature_step_c} C, SH rise &ge; ${config.high_sh_increase_k} K, valve rise &ge; ${config.high_valve_increase_pct} percentage points within ${config.high_response_timeout_ms / 1000} s.</p>
-    <p>T03: one defrost request; NORMAL → DEFROST within ${config.defrost_entry_timeout_ms / 1000} s → NORMAL after ${config.defrost_duration_ms / 1000} s +/- ${config.defrost_tolerance_ms / 1000} s. JP's target is 30 s active defrost plus 5 s drip-off, both reported as DEFROST; recovery is separate. The valve command must stay at 0% during both DEFROST phases. Fresh telemetry, inactive alarms and valid sensors are required throughout; missing/stale data gives ERROR. SH calculations and normal bands are checked before defrost and during another ${config.recovery_hold_ms / 1000} s of NORMAL recovery, not during DEFROST. This validates reported state and command, not physical valve movement or the internal active/drip-off split.</p>
+    <p>T03: one accepted defrost request; NORMAL → DEFROST within ${config.defrost_entry_timeout_ms / 1000} s → NORMAL after ${config.defrost_duration_ms / 1000} s +/- ${config.defrost_tolerance_ms / 1000} s. JP's target is 30 s active defrost plus 5 s drip-off, both reported as DEFROST; recovery is separate. The valve command must stay at 0% during both DEFROST phases. Fresh state, valve, alarm, sensor-validity, suction-temperature and pressure data are required throughout; T_SAT and SH may be unavailable only in DEFROST. Missing/stale required data gives ERROR. SH calculations and normal bands are checked before defrost and during another ${config.recovery_hold_ms / 1000} s of NORMAL recovery, not during DEFROST. This validates reported state and command, not physical valve movement or the internal active/drip-off split.</p>
     <p>F01 fault verification is a separate manual test.</p>`;
 }
 

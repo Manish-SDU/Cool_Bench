@@ -37,6 +37,7 @@ export class ReadingProcessingService implements IReadingProcessingService {
         }
 
         const values: RawReading = { ...reading as RawReading };
+        const isDefrost = values.STATE === "DEFROST";
 
         if (Object.hasOwn(values, "sample_received_at")) {
             const timestamp = values.sample_received_at;
@@ -52,6 +53,10 @@ export class ReadingProcessingService implements IReadingProcessingService {
             }
 
             const value = values[field];
+            if (isDefrost && (field === "T_SAT" || field === "SH") && value === null) {
+                sample[field] = null;
+                continue;
+            }
             if (typeof value !== "number" || !Number.isFinite(value)) {
                 errors.push(`${field} must be a finite number.`);
                 continue;

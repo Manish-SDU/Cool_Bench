@@ -40,7 +40,7 @@ describe('normalized contract and reference', () => {
     expect(DEMO_CRITERIA).toMatchObject({
       approval: null, target_temperature_c: -4, target_pressure_bar: 2.25, sh_tolerance_k: 1,
       normal_sh_min_k: 4, normal_sh_max_k: 8, valve_min_pct: 20, valve_max_pct: 80,
-      high_temperature_step_c: 5, high_sh_increase_k: 4, high_valve_increase_pct: 5,
+      high_temperature_step_c: 5, high_sh_increase_k: 5, high_valve_increase_pct: 5,
       high_response_timeout_ms: 5000, defrost_entry_timeout_ms: 2000,
       defrost_duration_ms: 35000, defrost_tolerance_ms: 2000, recovery_hold_ms: 5000,
     });
@@ -53,8 +53,13 @@ describe('normalized contract and reference', () => {
     const sample = new Simulator().sample(epoch);
     expect(() => parseSample({ ...sample, ...overrides })).toThrow();
   });
-  it('accepts null engineering values as unknown, not zero', () => {
-    expect(parseSample({ ...new Simulator().sample(epoch), SH: null }).SH).toBeNull();
+  it('preserves unknown engineering values for stage-aware validation', () => {
+    const sample = new Simulator().sample(epoch);
+    expect(parseSample({ ...sample, SH: null }).SH).toBeNull();
+    expect(parseSample({ ...sample, STATE: 'DEFROST', T_SAT: null, SH: null })).toMatchObject({
+      T_SAT: null,
+      SH: null,
+    });
   });
   it.each([
     { valve_max_pct: 101 }, { valve_min_pct: 90 }, { pressure_unit: 'bar(g)' },

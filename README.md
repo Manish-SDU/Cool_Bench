@@ -25,7 +25,8 @@ Open <http://127.0.0.1:8765>. Stop the server with `Ctrl+C`.
 3. Follow the on-screen instructions and adjust the controls as prompted.
 
 Mock practice uses simulated readings and does not control real equipment. The
-defrost switch is used only for T03; switch it on once when prompted. T03 checks
+defrost request is used only for T03; press it once when prompted. The controller
+should generate one accepted request per press, not repeat while held. T03 checks
 NORMAL → DEFROST → NORMAL with fresh telemetry throughout and a 0% valve command
 during DEFROST. It checks reported commands, not physical valve movement. Optional practice error controls
 can fail or stop a run; leave them off for normal practice.
@@ -45,11 +46,12 @@ in the evaporator, and the expansion valve controls superheat. The draft
 evaporating range is −15 to −5 °C; the team has not yet confirmed the final
 range. Below-zero operation can lead to frost, which motivates the defrost
 sequence (T03). The sensor-fault alarm matters because EU Regulation (EC)
-852/2004 requires an unbroken cold chain. The final refrigerant has not yet been
-confirmed. The mock reference currently uses a provisional R513A candidate only;
-it is not an approved or final refrigerant choice.
+852/2004 requires an unbroken cold chain. JP confirms R513A as the current
+working reference using dew-point saturation. Gustavo has updated the
+thermodynamic reference, but its final table/source and acceptance parameters
+still need review and approval.
 
-## Provisional mock values (draft v0.4; refrigerant confirmation pending)
+## Provisional mock values (draft v0.4; acceptance pending)
 
 Mock practice now uses JP's draft
 [COOL-BENCH Test Parameters v0.4 – R513A Revision](https://docs.google.com/document/d/1d-QtQzfk8pB0gbC9qKqjvzeN9OTK9_tTBcfhF3Svi_I/edit)
@@ -60,30 +62,31 @@ suspends normal SH control, and reports DEFROST with a 0% valve command for
 30 seconds of simulated active defrost plus 5 seconds of drip-off. Both phases
 remain in DEFROST; the separate 5-second recovery starts only after NORMAL returns.
 JP expects state, valve command, alarm status, sensor validity, temperature and
-pressure to remain readable; actual availability still needs live verification. This supersedes
-the earlier telemetry-blackout assumption. These values and the final behaviour
-are **not approved yet**, so live mode stays locked.
+pressure to remain readable. T_SAT and SH availability during DEFROST is still
+to be confirmed. This supersedes the earlier telemetry-blackout assumption.
+These values and the final behaviour are **not approved yet**, so live mode
+stays locked.
 
-| Value | Draft v0.4 |
+| Value | Current draft |
 | --- | --- |
 | Baseline | −4 °C suction, 2.25 bar(a) (T_SAT ≈ −10 °C, SH ≈ 6 K), held for 3 s |
 | Input tolerance | ±0.5 °C, ±0.1 bar |
 | T_SAT / SH tolerance | ±1 K |
 | Normal SH band | 4–8 K (setpoint 6 K) |
 | Normal valve band | 20–80 % (carried over from v0.1; v0.4 leaves it to the control law) |
-| T02 step | +5 °C (−4 → +1 °C, SH ≈ 11 K); SH must rise ≥ 4 K and valve ≥ 5 points within 5 s |
+| T02 step | +5 °C (−4 → +1 °C, SH ≈ 6 → 11 K); draft response is ≥ 5 K SH and ≥ 5 valve points within 5 s |
 | T03 entry | DEFROST within 2 s of one new request |
 | T03 sequence | 35 s (30 s active + 5 s drip-off), with draft ±2 s tolerance, then NORMAL; fresh telemetry throughout |
 | T03 valve command | Exactly 0% on every observed DEFROST sample |
 | T03 recovery | 5 s of fresh NORMAL telemetry with SH and valve back in band |
 | Setup timeout | 10 s |
 | Max sample age | 2 s |
-| Refrigerant table | Provisional R513A mock-only dew-point table; replace after refrigerant confirmation and engineering approval |
+| Refrigerant table | Candidate R513A dew-point mock table; update from Gustavo's revised reference and obtain engineering approval |
 
-What changed in the app (v0.1 → v0.3):
+What changed in the app (v0.1 → v0.4 draft):
 
-- Mock reference table switched to a provisional R513A dew-point table; final
-  refrigerant confirmation is still pending.
+- Mock reference table uses candidate R513A dew-point points; the revised
+  thermodynamic table and final acceptance values still need review and approval.
 - Baseline moved from 8 °C / 2.93 bar(a) to −4 °C / 2.25 bar(a); the normal
   SH band moved from 6–10 K to 4–8 K.
 - The practice sliders now cover −15 to +10 °C and 1.84–2.70 bar(a), and reset
@@ -92,40 +95,64 @@ What changed in the app (v0.1 → v0.3):
 Open design and implementation questions:
 
 - The proposed 3 K low-SH and 12 K high-SH protection thresholds. v0.4 says
-  they must be reviewed first and must not be treated as sensor faults.
+  they are operating limits for now, not automatic sensor faults or approved
+  acceptance thresholds.
 - T03 now checks one request, NORMAL → DEFROST → NORMAL, 35 s ± 2 s in
   DEFROST, a 0% valve command throughout, and 5 s of NORMAL recovery with SH
   and valve back in band. SH calculations and normal bands are not evaluated
-  during DEFROST. The existing telemetry schema still requires finite sensor
-  fields, valid sensors, version, quality and fresh timestamps throughout.
+  during DEFROST. T_SUCTION, P_EVAP, valve command, state, flags, version,
+  quality and fresh timestamps remain required throughout. T_SAT and SH may be
+  unavailable only during DEFROST; they are still required and checked in
+  NORMAL baseline/recovery. The controller's actual availability there is not
+  yet confirmed.
   Missing/stale/disconnected data gives ERROR, not an expected blackout.
-  JP has clarified the intended signals and timer semantics, and Matús's review
-  fixes are merged. Agreement on reported versus computed T_SAT/SH,
-  Alsmart implementation/live verification and engineering approval of the
-  entry deadline, timing tolerance and normal bands remain pending. The software
+  JP identifies the controller as Danfoss AS-CX06 Pro+ and the project as
+  COOL_BENCH_DEV_V01. The intended state codes are INIT=0, NORMAL=1, DEFROST=2,
+  FAULT=3; the flag meanings are documented in the adapter notes but still need
+  Alsmart implementation and verification. The deployed application build ID
+  is unknown. Marks still needs to map and compare the actual live values.
+  Matús's review fixes are merged.
+  The 35 s DEFROST plus 5 s NORMAL recovery is an agreed simulation proposal,
+  but exact timing/behavior and engineering approval of entry/timing tolerances
+  and normal bands remain pending. The software
   sees one DEFROST state, so it cannot independently verify the 30/5-second
   internal split. A mock PASS does not validate the controller or physical valve movement.
-- Gustavo confirmed the reference examples are mathematically correct but
-  cautioned that the T02 endpoint of about 11 K is not a realistic efficient
-  operating condition. The team must confirm the transient test and limits.
+- Gustavo previously cautioned that about 11 K is not a realistic efficient
+  operating point. JP's latest proposal retains it as the T02 transient target;
+  Mechatronics must confirm that challenge and its acceptance limits.
 
 Still open before live mode:
 
-- Marks's Modbus TCP groundwork and raw register diagnostics are integrated, along
-  with Matús's incomplete-recovery verdict and simulated fault-status fixes.
-  The [candidate register map](adapter/README_MARKS.md#markss-candidate-register-map-9-november)
-  records Marks's 9 November input; decoding, missing state/request/sensor tags
-  and real readings are not yet verified.
-- Marks reports that `T_SAT` and `SH` need external computation. Guided tests
-  currently expect controller-reported values; computing both from our own
-  reference would not independently validate Alsmart's SH calculation.
-  JP/Matús must agree on reported versus derived telemetry before changing that
-  contract. Live mode remains locked; no computed substitutes are fabricated.
-- Final refrigerant confirmation and an approved independent reference table
-  (source, version and dew-point choice signed off by Mechatronics).
-- Verified PLC/app version ID (`controller_app_version`).
-- Sensor calibration and the adapter tag/address map from Marks.
-- Sign-off of the values above (`approval` in the config).
+- Marks's branch now contains additional Modbus decoding and a fake controller,
+  but it is not merged or live-verified. It assumes float32/big-word-order and
+  gauge pressure, while STATE, request and sensor-valid addresses are still
+  unset; these assumptions must be checked against JP's Alsmart map and the
+  Service Tool before using it for live telemetry.
+- JP says initial test mappings exist, but the simulator rejects external reads;
+  none of those mappings are verified live. Confirm read path, raw state codes,
+  accepted-request behavior, fault-switch versus alarm signals and deployed
+  build ID before enabling the adapter.
+- JP is responsible for exposing STATE, request/sensor/alarm signals,
+  command, T_SAT, SH and app version. Marks must map/decode them and compare
+  readings during NORMAL and DEFROST. T_SAT/SH are not yet confirmed available
+  in DEFROST. There is no continuous physical valve-position feedback; Angelo's
+  pointer verification is the separate physical check.
+- Sandra/Gaspar must provide controller/input details, calibrated temperature
+  and pressure ranges, smallest repeatable adjustments, signal types and
+  scaling/calibration from raw input (e.g. voltage/current/ADC) to °C and bar,
+  pressure basis (absolute/gauge), wiring and hardware approval. A scaling
+  equation means how the measured electrical input value is converted into the
+  engineering value used by the app.
+- Gustavo's revised R513A dew-point reference and final accepted operating
+  values still need review. The 5 K T02 SH response and 5-point valve response
+  within 5 s are draft criteria pending verification against the implemented
+  PI control; the normal valve-command range is also unconfirmed. Gustavo
+  considers 35 s a
+  reasonable simulation duration compared with a physical defrost that may take
+  up to 10 minutes; this is not yet a live-controller timing approval.
+- Engineering approval of the configured limits and hardware, then verified
+  live readings and acceptance runs. Live mode remains locked until these are
+  complete.
 
 ## Live mode
 

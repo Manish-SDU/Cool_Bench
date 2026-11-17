@@ -8,25 +8,31 @@ The public methods all follow the same order:
 
 ## Normal superheat
 
-Record the configured starting temperature and pressure within their tolerances for the baseline duration. Check NORMAL state, the normal superheat band, the independent temperature/superheat calculations and the configured intermediate valve command.
+Record the configured starting temperature and pressure within their tolerances for the baseline duration. The current draft targets −4 °C suction and 2.25 bar(a), producing about −10 °C saturation and 6 K SH. Check NORMAL state, the 4–8 K normal superheat band, the independent temperature/superheat calculations and the configured intermediate valve command.
 
 ## High superheat
 
-Record the configured normal baseline first. Detect the temperature increase from the readings. Pressure must stay within tolerance of the configured starting pressure. Check that superheat and valve opening increase within the allowed time. A successful response may pass immediately: JP's v0.4 does not specify an additional response hold. If no response has arrived and the recording ends before the deadline, return ERROR because the recording is incomplete. If the deadline is reached without the required response, return FAIL.
+Record the configured normal baseline first. The current draft raises suction temperature from −4 °C to +1 °C while keeping pressure near 2.25 bar(a), targeting roughly 6→11 K SH. Pressure must stay within tolerance of the configured starting pressure. The draft requires at least a 5 K SH increase and a 5-percentage-point valve-command increase within 5 seconds; verify both against the implemented PI controller before accepting them. A successful response may pass immediately. If no response has arrived and the recording ends before the deadline, return ERROR because the recording is incomplete. If the deadline is reached without the required response, return FAIL.
 
 ## Defrost
 
-Record normal operation with the button released, then detect one request. JP's powered-on clarification (5 November) supersedes the earlier blackout assumption: Alsmart reports NORMAL → DEFROST → NORMAL with fresh telemetry throughout. The 35-second DEFROST state includes 30 seconds of simulated active defrost and 5 seconds of drip-off, with exactly 0% valve command throughout both phases. The software observes the combined state duration, not the internal phase split. Check entry within the configured deadline and duration with the draft ±2 s tolerance. Only after NORMAL returns, observe another 5 s of recovery with normal valve control resumed. SH calculations and normal bands are evaluated in baseline and recovery, not during DEFROST. JP expects state, valve command, alarm status, sensor validity, temperature and pressure to remain readable. The current telemetry schema still requires finite sensor values and valid sensor status throughout; alarms and faults remain FAIL, invalid sensors and missing/stale telemetry remain ERROR. A second request or repeated DEFROST cycle is rejected. This checks reported state and command, not physical valve movement. Matús's review fixes are merged; agreement on reported versus computed T_SAT/SH, Alsmart implementation/live verification and engineering approval of limits remain pending.
+Record normal operation with the request released, then detect one accepted press. JP's intended request flag represents an accepted button press and must not retrigger while held. The powered-on T03 sequence is NORMAL → DEFROST → NORMAL with fresh telemetry. DEFROST lasts 35 seconds (30 seconds simulated active defrost plus 5 seconds simulated drip-off), with exactly 0% valve command, followed by a separate 5-second NORMAL observation. The software measures the combined DEFROST duration, not the internal phase split. The 2-second entry deadline and ±2-second duration tolerance are still proposed criteria, pending controller verification. Normal SH control/calculations are suspended during DEFROST. STATE, valve command, alarm status, sensor validity, suction temperature and pressure are intended to remain available; T_SAT and SH availability is not yet confirmed. The app accepts those two fields as unavailable only during DEFROST, but requires them during NORMAL baseline and recovery. Alarms and fault requests remain FAIL; invalid sensors and missing/stale required telemetry remain ERROR. A second accepted request or repeated DEFROST cycle is rejected. This checks reported state and command, not physical valve movement; Angelo separately verifies the pointer because there is no continuous position sensor. The exact deployed app version, signal mapping, live behavior and final acceptance limits remain pending. Gustavo says physical defrost can take up to 10 minutes; the 35-second sequence is a simulation proposal, not live timing approval.
 
 ## Settings
 
-Marks's 9 November register list supplies no controller `T_SAT` or `SH` registers:
-he reports that both need computing. The current input contract still requires
-finite values for both throughout T03, although their calculations are skipped
-during DEFROST. External computation is not wired in as controller telemetry:
-using the same reference to generate and validate the values would not be an
-independent controller-calculation check. JP/Matús must agree the signal contract
-and test scope before this requirement changes.
+JP identifies the controller as a Danfoss AS-CX06 Pro+ running
+`COOL_BENCH_DEV_V01`. The intended state codes are INIT=0, NORMAL=1, DEFROST=2
+and FAULT=3; JP still needs to implement and verify them. `DEFROST_REQUEST`
+comes from an accepted button press, `FAULT_REQUEST` from the physical fault
+switch, and `SENSOR_VALID` reflects the required sensor checks.
+`ALARM_ACTIVE` reports an active fault alarm; reset/latching behavior still
+needs confirmation. The deployed application version/build ID and register
+mapping are pending.
+
+The app requires finite `T_SUCTION` and `P_EVAP` and a valid state/flag set
+throughout T03. `T_SAT` and `SH` are required for NORMAL baseline and recovery,
+but may be unavailable during DEFROST while the controller behavior is being
+confirmed. Do not substitute values computed by the app for Alsmart outputs.
 
 An otherwise healthy completed recording with less than the configured NORMAL
 recovery duration is incomplete evidence (ERROR), not a controller failure.
@@ -45,7 +51,7 @@ Both imports are available from the validation index. The mapper validates and c
 
 Starting conditions, tolerances, normal bands, T02 increases and deadlines, and T03 timings all come from Criteria. defrost_entry_timeout_ms replaces powerdown_entry_timeout_ms and maps to maximumEntryTimeMilliseconds; duration and tolerance bound the observed DEFROST interval. maximumReadingAgeMilliseconds and maximumReadingGapMilliseconds both use max_sample_age_ms and apply throughout T03 without blackout exceptions. setupTimeoutMilliseconds also comes from Criteria. Approval remains the responsibility of the app; the mapper does not approve a draft or enable live mode.
 
-The development configuration is an unapproved mock draft. Its current R513A reference is provisional until the final refrigerant is confirmed; it must not be used for live acceptance. The normal 20-80% valve band is still provisional; the mapper preserves the configured value. The 3 K / 12 K protection thresholds are not acceptance limits until the team confirms them.
+The development configuration is an unapproved mock draft using R513A with a dew-point saturation reference, as the current working basis. Gustavo's revised reference table and final accepted test values still need review; the mock table must not be used for live acceptance. The 20-80% normal valve band is still provisional; the 5 K T02 superheat response and 5-percentage-point valve response within 5 seconds must be verified against the implemented PI control. The normal valve-command range is unconfirmed. The 3 K / 12 K values are operating limits for now, not automatic sensor faults or approved acceptance limits.
 
 The settings type explains the required durations, tolerances and ranges. The named pressure-temperature table must come from a separate agreed refrigerant reference. The service interpolates between neighbouring points and refuses to extrapolate outside the table. Missing or invalid settings produce ERROR; no example limits are silently used.
 
@@ -62,12 +68,12 @@ Incoming controller fields use the document names directly:
 | T_SAT | Reported saturation temperature | Celsius |
 | SH | Reported superheat | Kelvin difference |
 | VALVE_CMD | Commanded valve opening | Percent |
-| STATE | INIT, NORMAL, DEFROST or FAULT | State name |
-| DEFROST_REQUEST | Defrost-request status | Boolean |
-| FAULT_REQUEST | Fault-switch status | Boolean |
-| SENSOR_VALID | Controller sensor-validity status | Boolean |
-| ALARM_ACTIVE | Controller alarm status | Boolean |
-| APP_VERSION | Controller program version | String |
+| STATE | INIT=0, NORMAL=1, DEFROST=2, FAULT=3 intended mapping | Normalize verified code to the state name |
+| DEFROST_REQUEST | Accepted defrost-button press status | Boolean; no repeat while held |
+| FAULT_REQUEST | Physical fault-switch status | Boolean |
+| SENSOR_VALID | Required controller sensor validity | Boolean |
+| ALARM_ACTIVE | Active controller fault alarm | Boolean; reset behavior pending |
+| APP_VERSION | Deployed controller application version/build ID | String; value pending |
 | transport_quality | MOCK, LIVE_VALID, STALE or DISCONNECTED | Quality name |
 
 The processor, sample types and test service use these same names. The receipt/recording timestamps and readingValidationResult remain local application metadata. Reference-table configuration retains its existing pressureBarAbsolute and saturationTemperatureCelsius entry names.

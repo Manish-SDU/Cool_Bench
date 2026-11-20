@@ -33,7 +33,6 @@ PERIOD_S = 0.25  # polling interval
 STALE_AFTER_S = 3.0  # read slower than this is considered stale  
 
 SERVICE = "http://127.0.0.1:8765/api/telemetry"
-PERIOD_S = 0.5
 STATE_CODES = {0: "INIT", 1: "NORMAL", 2: "DEFROST", 3: "FAULT"}  # provisional, baseline v0.2 section 3
 WORD_ORDER = "big" 
 ADDR_T_SUCTION = 6054   # STVar_RegulationTemperatureValue, float32  (alt: 41000)
@@ -41,7 +40,7 @@ ADDR_P_EVAP    = 6056   # STVar_SupplyPressureValue, float32         (alt: 41014
 ADDR_VALVE     = 6063   # STVar_ValvePositionValue, float32          (alt: 41012)
 ADDR_ALARMS    = (6058, 6059, 6060, 6061)   # serious / high / medium / low
 ADDR_SERIOUS = 6058
-ADDR_CLOCK     = 6022   # STVar_ActualRTCTimeValue, used as the heartbeat
+ADDR_CLOCK     = 6075   # STVar_ActualRTCTimeValue, used as the heartbeat
 ADDR_VERSION   = 5003   # major, minor, patch, then build (32-bit) at 5006
 
 ADDR_STATE     = None   # actual state code
@@ -248,7 +247,7 @@ def main() -> None:
             publish(sample, args.service)
         except OSError as exc:
             print(f"Workflow service not reachable ({exc}). Is 'npm start' running?")
-        time.sleep(PERIOD_S)
+        
 
 
 if __name__ == "__main__":

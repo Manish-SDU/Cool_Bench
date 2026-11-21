@@ -29,7 +29,7 @@ CONTROLLER_PORT = 502 # Usual Modbus TCP port; We can change if it is an incorre
 UNIT_ID = 255  # Modbus unit ID of the controller
 ADDRESS_OFFSET = 1
 
-PERIOD_S = 0.25  # polling interval
+PERIOD_S = 0.5  # polling interval
 STALE_AFTER_S = 3.0  # read slower than this is considered stale  
 
 SERVICE = "http://127.0.0.1:8765/api/telemetry"
@@ -129,6 +129,10 @@ def decode(values: dict) -> dict:
         "fault": bool(values[ADDR_SERIOUS]),
         "app_version": app_version(values),
     }
+    if ADDR_STATE is not None:
+        out["state"] = values[ADDR_STATE]
+    else:
+        out["state"] = 0  # temporary default while state register is unmapped
     if SATURATION_FN:
         out["t_sat"] = SATURATION_FN(p)
         out["sh"] = t_suction - out["t_sat"]
@@ -164,7 +168,7 @@ def fake_controller() -> dict:
 
 
 def normalize(raw: dict | None, quality: str) -> dict:
-    if raw and raw.get("state") not in STATE_CODES:
+    if raw and raw.get("state") is not None and raw.get("state") not in STATE_CODES:
         raise ValueError(f"Unknown controller state code {raw.get('state')!r}; update STATE_CODES.")
     raw = raw or {}
     return {

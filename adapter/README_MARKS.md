@@ -9,9 +9,9 @@ open point **A11**).
 ## Controller project status
 
 The controller is a Danfoss AS-CX06 Pro+ running project
-`COOL_BENCH_DEV_V01`. JP has created initial test variables and mappings, but
-the full logic is under development. The exact deployed application version
-and build ID are still unknown.
+`COOL_BENCH_DEV_V01`. Marks reports JP's updated PLC project runs in the Alsmart
+simulator; the exact deployed application version and build ID still need
+confirmation.
 
 ## What you need to do
 
@@ -62,6 +62,49 @@ integer, signedness, scaling or word order.
 | `STATE` | JP's intended codes: INIT=0, NORMAL=1, DEFROST=2, FAULT=3 | Register, width, signedness and decoding still need live confirmation |
 | `DEFROST_REQUEST`, `FAULT_REQUEST`, `SENSOR_VALID`, `ALARM_ACTIVE` | JP's intended semantics are listed above | Map each distinct signal and verify polarity, latching/reset behavior and availability |
 
+## Mapping update (8 December)
+
+Commit `5331626` on `origin/marks-adapter` corrects readings based on JP's
+comments. Its register decoding is merged as `--mapped-blocks` diagnostics.
+Marks reports JP's PLC program works in the Alsmart simulator, but the mapping
+has not been independently verified here; `read_controller()` remains blocked.
+
+| Field | Addresses and decoding in the branch | Still to verify |
+| --- | --- | --- |
+| App version | 5003-5007: major/minor/patch plus 32-bit build | Match the decoded value to JP's deployed app/build ID |
+| Sentinel / heartbeat | 7287 should equal 1234; 7289 should advance | Confirm both exist and heartbeat behavior on the deployed controller |
+| `STATE` | 7288, 16-bit code | Confirm implemented codes and map to INIT/NORMAL/DEFROST/FAULT |
+| `T_SUCTION` | 7291-7292, float32 | Confirm encoding, word order and °C scale |
+| `P_EVAP` | 7293-7294, float32; code no longer adds atmospheric pressure | Confirm encoding, units and absolute pressure basis |
+| `T_SAT`, `SH` | 7295-7296 and 7297-7298, float32 | Confirm source, word order and availability during DEFROST |
+| `VALVE_CMD` | 7299, 16-bit value with scale 1.0 | Confirm this is the command and that the raw scale is 0-100% |
+| `ALARM_ACTIVE` | 7300, 16-bit nonzero means active | Confirm polarity and alarm semantics |
+| `DEFROST_REQUEST` | 7301, 16-bit nonzero means true | Confirm this is the accepted request signal, not merely defrost state |
+| `SENSOR_VALID` | 7302, 16-bit nonzero means true | Confirm polarity and which sensors it covers |
+| `FAULT_REQUEST` | No separate input mapped; branch derives it from `STATE == FAULT` | Map the physical fault-switch input separately; state is not a substitute |
+
+The branch assumes one-based documented addresses, big-word-order float32 values,
+and absolute pressure. Those assumptions need confirmation against JP's map and
+simultaneous Service Tool readings. The branch's committed
+`fake_controller_server.py` still serves the older 5001/6050-6076 map, not the
+new 7287-7302 layout. I tested the earlier branch's `--blocks` command against
+that server; it failed on register 5001. This only invalidates that separate fake
+server test; it does not prevent testing against JP's PLC simulator. On
+8 December, Marks reported that JP's program from Google Drive runs in Alsmart
+and that he is checking whether all outputs are correct. That report has not
+yet been independently verified here. Compare every decoded field against
+simultaneous PLC/Alsmart values and confirm units, flags, and pressure basis.
+Update the fake server and add mapping tests before treating the fake-server
+path as evidence. Neither fake-server output nor a mock PASS verifies the
+physical controller.
+
+The branch used `STATE="UNKNOWN"` on disconnect, which the service rejected.
+The merged adapter retains the service-compatible disconnected sample and does
+not publish candidate values as live telemetry. The INIT value in a disconnected
+sample is only a contract placeholder, not a controller state reading.
+Do not equate `STATE == FAULT` with the separate physical `FAULT_REQUEST`
+input without JP's confirmation.
+
 Confirm TCP host/port, unit ID, function code, zero/one-based address convention,
 polling rate and a controller update counter/heartbeat. The raw diagnostic uses
 holding registers (function 03); confirm that this applies to each candidate.
@@ -77,11 +120,20 @@ actual availability against Alsmart before live acceptance. Do not silently
 replace controller values with PC calculations, since that would not independently
 validate Alsmart's SH calculation.
 
-The latest `origin/marks-adapter` branch has decoder/fake-server work that is
-not yet merged into this workspace. It assumes float32 values, big word order
-and gauge pressure, while STATE, DEFROST_REQUEST and SENSOR_VALID addresses are
-still unset. Treat it as a testable draft only; confirm those assumptions and
-all values against the controller documentation and Service Tool before live use.
+Marks reported on 21 November that his branch polls registers repeatedly and
+detects slow or disconnected reads, and that register reads return values in his
+setup. His workflow HTTP requests timed out; the cause is not yet established.
+On the same date, a newly created AS-CX06 Pro+ full-template project was built
+and downloaded to Alsmart's simulator. Marks's original `--blocks` command
+read both blocks at `127.0.0.1:502`, and its publishing loop sent six distinct
+samples to an isolated local workflow service. This was the stock template, not
+JP's application or the physical controller. The simulator read used Marks's
+`-1` address offset; it does not prove that the real controller uses it.
+The adapter now has repeatable, read-only block diagnostics and his fake Modbus
+server for local checks. The diagnostic float decoding is only a hypothesis,
+not normalized live telemetry. `read_controller()` remains blocked until the
+mapping is complete: no state, sensor-validity, alarm or other values are
+invented to make a live sample appear complete.
 
 T03 follows JP's powered-on proposal: Alsmart stays on, reports
 NORMAL → DEFROST → NORMAL, and holds `VALVE_CMD` at exactly 0% during
@@ -116,7 +168,33 @@ python -m pip install -r adapter\requirements.txt  # needed only for Modbus read
 python adapter\marks_adapter.py --host 192.0.2.1 --unit-id 255 --id
 python adapter\marks_adapter.py --host 192.0.2.1 --read-address 6054 --count 2
 python adapter\marks_adapter.py --host 192.0.2.1 --read-address 6056 --count 2
+python adapter\marks_adapter.py --host 127.0.0.1 --mapped-blocks --repeat
 ```
+
+`--mapped-blocks` reads JP's candidate blocks with the branch's default `-1`
+address offset and big-word-order float decoding. It prints raw registers and
+candidate values, checks the sentinel and heartbeat, and never publishes to
+the workflow. Pressure, valve and flag values are shown without assumed
+conversion or polarity; confirm them against the simulator. The older fake
+server below does not implement these blocks.
+
+For a complete local diagnostic check, run the fake server in a separate
+terminal and poll it from another:
+
+```powershell
+python adapter\fake_controller_server.py
+python adapter\marks_adapter.py --port 5020 --blocks --repeat --clock-address 6075
+```
+
+`--blocks` reads candidate words 5001–5007 and 6050–6076 on one connection,
+prints raw words and candidate float32 values for 6054, 6056 and 6063, and
+never publishes them. Pressure is shown raw: absolute/gauge and scaling are
+not assumed. Use `--word-order little` if comparing little-word-order data.
+`--clock-address 6075` is an optional **unverified** two-word heartbeat: it
+reports an unchanged value after 3 seconds; omit it until the controller's
+clock encoding and update behavior are confirmed. A slow read over 3 seconds
+is also reported. Use `--period` to change the 0.5-second diagnostic interval.
+The fake server's frozen-clock mode (`--freeze-clock`) can exercise this check.
 
 Replace the example host with the bench address. `--id` reads raw words at
 5001–5006, not a decoded application version. `--read-address` prints raw words
@@ -130,5 +208,11 @@ updating when the publishing loop is running (not in diagnostic mode). Live
 publishing stays `DISCONNECTED` until `read_controller()` is completed. If a read fails at any stage, the adapter sends
 `DISCONNECTED` and the workflow gives ERROR (never PASS). That's intended.
 
-Work on your own branch (`git switch -c marks-adapter`) and only touch the
-`adapter/` folder, so we don't step on each other. Questions → ask me 🙂
+For Marks's workflow timeout, leave `npm start` running and wait until it prints
+the ready URL, then check `http://127.0.0.1:8765/api/health` on the **same
+machine** as the adapter. Run `python adapter\marks_adapter.py --fake` to test
+HTTP publishing independently of Modbus. A local fake Modbus server and local
+workflow HTTP service passed that check here; that does not reproduce Marks's
+environment. If his request still times out, send the exact command, service
+URL, health response or error, and workflow-server log. The adapter now reports
+HTTP rejection status/body separately from connection or timeout errors.

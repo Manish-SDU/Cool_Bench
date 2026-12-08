@@ -108,9 +108,11 @@ Open design and implementation questions:
   Missing/stale/disconnected data gives ERROR, not an expected blackout.
   JP identifies the controller as Danfoss AS-CX06 Pro+ and the project as
   COOL_BENCH_DEV_V01. The intended state codes are INIT=0, NORMAL=1, DEFROST=2,
-  FAULT=3; the flag meanings are documented in the adapter notes but still need
-  Alsmart implementation and verification. The deployed application build ID
-  is unknown. Marks still needs to map and compare the actual live values.
+  FAULT=3. JP's PLC project is on Google Drive; Marks reports it runs in the
+  Alsmart simulator and is checking the adapter's output values against it.
+  Signal meanings, the deployed application build ID, and T_SAT/SH availability
+  during DEFROST still need confirmation. Treat the simulator result as reported
+  until the field-by-field comparison is shared.
   Matús's review fixes are merged.
   The 35 s DEFROST plus 5 s NORMAL recovery is an agreed simulation proposal,
   but exact timing/behavior and engineering approval of entry/timing tolerances
@@ -123,20 +125,27 @@ Open design and implementation questions:
 
 Still open before live mode:
 
-- Marks's branch now contains additional Modbus decoding and a fake controller,
-  but it is not merged or live-verified. It assumes float32/big-word-order and
-  gauge pressure, while STATE, request and sensor-valid addresses are still
-  unset; these assumptions must be checked against JP's Alsmart map and the
-  Service Tool before using it for live telemetry.
-- JP says initial test mappings exist, but the simulator rejects external reads;
-  none of those mappings are verified live. Confirm read path, raw state codes,
-  accepted-request behavior, fault-switch versus alarm signals and deployed
-  build ID before enabling the adapter.
-- JP is responsible for exposing STATE, request/sensor/alarm signals,
-  command, T_SAT, SH and app version. Marks must map/decode them and compare
-  readings during NORMAL and DEFROST. T_SAT/SH are not yet confirmed available
-  in DEFROST. There is no continuous physical valve-position feedback; Angelo's
-  pointer verification is the separate physical check.
+- The app already runs T01/T02/T03 procedures, evaluates telemetry into
+  PASS/FAIL/ERROR results, and stores run evidence in SQLite with JSON/CSV
+  export. Marks's adapter work through commit `5331626` (8 December) is merged;
+  JP's newer register layout is available as read-only `--mapped-blocks`
+  diagnostics, not live publishing. Marks
+  reported that JP's PLC program from Google Drive runs in
+  the Alsmart simulator and that he is checking whether all outputs are
+  correct. Treat that simulator result as reported, not yet independently
+  verified here; the next evidence needed is a field-by-field comparison of
+  decoded adapter values with the PLC/Alsmart values, including units and flags.
+  The included fake controller uses the older layout, not JP's mapped blocks.
+  The merge retains a disconnected sample accepted by the service, and does not
+  derive the separate `FAULT_REQUEST` physical input from `STATE == FAULT`.
+  Confirm that mapping and the other output semantics before live use.
+- JP's PLC program and mappings have been provided to Marks; according to
+  Marks, the program runs in the simulator. The current check is whether the
+  adapter reads and decodes each output correctly, especially state,
+  accepted-request behavior, fault-switch versus alarm signals, pressure
+  basis, and deployed build ID. T_SAT/SH availability during DEFROST still
+  needs confirmation. There is no continuous physical valve-position
+  feedback; Angelo's pointer verification is the separate physical check.
 - Sandra/Gaspar must provide controller/input details, calibrated temperature
   and pressure ranges, smallest repeatable adjustments, signal types and
   scaling/calibration from raw input (e.g. voltage/current/ADC) to °C and bar,

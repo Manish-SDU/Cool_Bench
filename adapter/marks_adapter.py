@@ -5,16 +5,21 @@ and publishes one normalized sample to the local workflow service.
 
     python adapter/marks_adapter.py --fake     # test the plumbing, no controller
     python adapter/marks_adapter.py --host HOST --id  # raw app-version words
+    python adapter/marks_adapter.py --port 5020 --blocks --repeat  # diagnostic only
+    python adapter/marks_adapter.py --mapped-blocks  # JP's map, diagnostic only
     python adapter/marks_adapter.py            # live publishing remains blocked pending mapping
 
-Only read_controller() needs real work. Never write to the controller from here.
+Live mapping requires the missing controller contract. Never write to the controller.
 """
 
 import argparse
 import json
+import math
 import random
+import struct
 import time
 from datetime import datetime, timezone
+from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 CONTROLLER_HOST = "127.0.0.1" # IP address of the Modbus TCP controller
@@ -23,6 +28,9 @@ UNIT_ID = 255  # Modbus unit ID of the controller
 
 SERVICE = "http://127.0.0.1:8765/api/telemetry"
 PERIOD_S = 0.5
+DIAGNOSTIC_BLOCKS = ((5001, 7), (6050, 27))
+MAPPED_BLOCKS = ((5003, 7), (7286, 4), (7291, 12))
+STALE_AFTER_S = 3.0
 STATE_CODES = {0: "INIT", 1: "NORMAL", 2: "DEFROST", 3: "FAULT"}  # provisional, baseline v0.2 section 3
 
 def create_modbus_client(host: str, port: int):
@@ -33,25 +41,126 @@ def create_modbus_client(host: str, port: int):
     return ModbusTcpClient(host=host, port=port, timeout=2)
 
 
-def read_registers(host: str, port: int, address: int, count: int, unit_id: int = UNIT_ID) -> list[int]:
-    """Read raw holding-register words without guessing their engineering encoding."""
+def validate_register_request(port: int, address: int, count: int, unit_id: int) -> None:
     if not 0 <= address <= 65535 or not 1 <= count <= 125 or address + count > 65536:
         raise ValueError("Invalid Modbus address or register count.")
     if not 0 <= unit_id <= 255 or not 1 <= port <= 65535:
         raise ValueError("Invalid Modbus unit ID or TCP port.")
+
+
+def read_blocks(host: str, port: int, blocks: tuple[tuple[int, int], ...],
+                unit_id: int = UNIT_ID, address_offset: int = 0) -> dict[int, int]:
+    """Read diagnostic blocks on one connection; keys use the supplied addresses."""
+    for address, count in blocks:
+        validate_register_request(port, address + address_offset, count, unit_id)
     client = create_modbus_client(host, port)
     try:
         if not client.connect():
             raise ConnectionError(f"Failed to connect to Modbus server at {host}:{port}")
-        response = client.read_holding_registers(address=address, count=count, device_id=unit_id)
-        if response.isError():
-            raise OSError(f"Modbus read error at address {address}: {response}")
-        registers = response.registers
-        if len(registers) != count or any(type(word) is not int or not 0 <= word <= 65535 for word in registers):
-            raise ValueError(f"Invalid Modbus register response at address {address}.")
-        return registers
+        values = {}
+        for address, count in blocks:
+            response = client.read_holding_registers(address=address + address_offset, count=count, device_id=unit_id)
+            if response.isError():
+                raise OSError(f"Modbus read error at address {address + address_offset}: {response}")
+            registers = response.registers
+            if len(registers) != count or any(type(word) is not int or not 0 <= word <= 65535 for word in registers):
+                raise ValueError(f"Invalid Modbus register response at address {address + address_offset}.")
+            values.update({address + index: word for index, word in enumerate(registers)})
+        return values
     finally:
         client.close()
+
+
+def read_registers(host: str, port: int, address: int, count: int, unit_id: int = UNIT_ID) -> list[int]:
+    """Read raw holding-register words without guessing their engineering encoding."""
+    values = read_blocks(host, port, ((address, count),), unit_id)
+    return [values[address + index] for index in range(count)]
+
+
+def decode_candidate_float(values: dict[int, int], address: int, word_order: str) -> float:
+    words = (values[address], values[address + 1])
+    if word_order == "little":
+        words = words[::-1]
+    return struct.unpack(">f", struct.pack(">HH", *words))[0]
+
+
+def diagnostic_blocks(host: str, port: int, unit_id: int, address_offset: int,
+                      word_order: str, clock_address: int | None,
+                      previous_clock: tuple[int, float] | None) -> tuple[dict, tuple[int, float] | None]:
+    started = time.monotonic()
+    values = read_blocks(host, port, DIAGNOSTIC_BLOCKS, unit_id, address_offset)
+    finished = time.monotonic()
+    elapsed = finished - started
+    if elapsed > STALE_AFTER_S:
+        raise TimeoutError(f"Modbus diagnostic read took {elapsed:.2f}s (limit {STALE_AFTER_S}s).")
+    result = {
+        "mode": "diagnostic only; candidate decoding is unverified and is not live telemetry",
+        "address_offset": address_offset,
+        "word_order": word_order,
+        "read_ms": round(elapsed * 1000),
+        "registers": values,
+        "candidate_float32": {
+            "T_SUCTION_6054": decode_candidate_float(values, 6054, word_order),
+            "P_EVAP_6056_raw": decode_candidate_float(values, 6056, word_order),
+            "VALVE_6063": decode_candidate_float(values, 6063, word_order),
+        },
+    }
+    if clock_address is not None:
+        words = (values[clock_address], values[clock_address + 1])
+        if word_order == "little":
+            words = words[::-1]
+        clock = (words[0] << 16) | words[1]
+        if previous_clock is None or clock != previous_clock[0]:
+            previous_clock = (clock, finished)
+        elif finished - previous_clock[1] > STALE_AFTER_S:
+            raise TimeoutError(f"Candidate heartbeat {clock_address} unchanged for over {STALE_AFTER_S}s.")
+        result["candidate_heartbeat"] = {"address": clock_address, "value": clock}
+    return result, previous_clock
+
+
+def mapped_diagnostic_blocks(host: str, port: int, unit_id: int, address_offset: int,
+                             word_order: str, previous_heartbeat: tuple[int, float] | None
+                             ) -> tuple[dict, tuple[int, float]]:
+    started = time.monotonic()
+    values = read_blocks(host, port, MAPPED_BLOCKS, unit_id, address_offset)
+    finished = time.monotonic()
+    if finished - started > STALE_AFTER_S:
+        raise TimeoutError(f"Modbus diagnostic read took {finished - started:.2f}s (limit {STALE_AFTER_S}s).")
+    if values[7287] != 1234:
+        raise ValueError(f"Sentinel register 7287 is {values[7287]}, expected 1234: address map is off.")
+    state = values[7288]
+    if state not in STATE_CODES:
+        raise ValueError(f"Unknown controller state code {state!r}; confirm the mapping.")
+    heartbeat = values[7289]
+    if previous_heartbeat is None or heartbeat != previous_heartbeat[0]:
+        previous_heartbeat = (heartbeat, finished)
+    elif finished - previous_heartbeat[1] > STALE_AFTER_S:
+        raise TimeoutError(f"Heartbeat 7289 unchanged for over {STALE_AFTER_S}s.")
+    build_words = (values[5006], values[5007])
+    if word_order == "little":
+        build_words = build_words[::-1]
+    build = (build_words[0] << 16) | build_words[1]
+    result = {
+        "mode": "diagnostic only; mapping is unverified and is not live telemetry",
+        "address_offset": address_offset,
+        "word_order": word_order,
+        "read_ms": round((finished - started) * 1000),
+        "registers": values,
+        "candidate_values": {
+            "APP_VERSION": f"{values[5003]}.{values[5004]}.{values[5005]}.{build}",
+            "HEARTBEAT": heartbeat,
+            "STATE": STATE_CODES[state],
+            "T_SUCTION": decode_candidate_float(values, 7291, word_order),
+            "P_EVAP_raw": decode_candidate_float(values, 7293, word_order),
+            "T_SAT": decode_candidate_float(values, 7295, word_order),
+            "SH": decode_candidate_float(values, 7297, word_order),
+            "VALVE_CMD_raw": values[7299],
+            "ALARM_ACTIVE_raw": values[7300],
+            "DEFROST_REQUEST_raw": values[7301],
+            "SENSOR_VALID_raw": values[7302],
+        },
+    }
+    return result, previous_heartbeat
 
 
 def read_controller(host: str, port: int, unit_id: int = UNIT_ID) -> dict:
@@ -102,6 +211,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--fake", action="store_true", help="publish synthetic values labelled MOCK")
+    modes.add_argument("--blocks", action="store_true", help="read candidate blocks as diagnostics; never publish them")
+    modes.add_argument("--mapped-blocks", action="store_true", help="read JP's newer mapped blocks as diagnostics; never publish them")
     parser.add_argument("--service", default=SERVICE, help="workflow telemetry URL")
     parser.add_argument("--host", default=CONTROLLER_HOST, help="Modbus TCP host")
     parser.add_argument("--port", type=int, default=CONTROLLER_PORT, help="Modbus TCP port")
@@ -109,12 +220,51 @@ def main() -> None:
     modes.add_argument("--id", action="store_true", help="read six raw version words at 5001-5006 and exit")
     modes.add_argument("--read-address", type=int, help="read raw holding registers once and exit; no telemetry is published")
     parser.add_argument("--count", type=int, default=1, help="number of 16-bit words for --read-address")
-    parser.add_argument("--address-offset", type=int, choices=(-1, 0), default=0,
-                        help="add to documented addresses before reading; verify zero/one-based addressing")
+    parser.add_argument("--address-offset", type=int, choices=(-1, 0), default=None,
+                        help="add to documented addresses (default -1 for --mapped-blocks, otherwise 0)")
+    parser.add_argument("--repeat", action="store_true", help="repeat block diagnostics until interrupted")
+    parser.add_argument("--period", type=float, default=PERIOD_S, help="poll interval in seconds (default 0.5)")
+    parser.add_argument("--word-order", choices=("big", "little"), default="big",
+                        help="assumed candidate float32 and heartbeat word order for --blocks")
+    parser.add_argument("--clock-address", type=int, help="optional candidate two-word heartbeat address inside --blocks")
     args = parser.parse_args()
 
+    if not math.isfinite(args.period) or args.period <= 0:
+        parser.error("--period must be a positive finite number")
+    if args.repeat and not (args.blocks or args.mapped_blocks):
+        parser.error("--repeat requires --blocks or --mapped-blocks")
+    if args.clock_address is not None and (
+        not args.blocks or not any(start <= args.clock_address and args.clock_address + 1 < start + count
+                                   for start, count in DIAGNOSTIC_BLOCKS)
+    ):
+        parser.error("--clock-address requires --blocks and two words inside a diagnostic block")
+
+    address_offset = args.address_offset if args.address_offset is not None else (-1 if args.mapped_blocks else 0)
+    if args.blocks or args.mapped_blocks:
+        previous_clock = None
+        while True:
+            started = time.monotonic()
+            try:
+                if args.mapped_blocks:
+                    result, previous_clock = mapped_diagnostic_blocks(
+                        args.host, args.port, args.unit_id, address_offset, args.word_order, previous_clock,
+                    )
+                else:
+                    result, previous_clock = diagnostic_blocks(
+                        args.host, args.port, args.unit_id, address_offset, args.word_order,
+                        args.clock_address, previous_clock,
+                    )
+                print(json.dumps(result, allow_nan=False), flush=True)
+            except (OSError, ValueError, KeyError, struct.error) as exc:
+                if not args.repeat:
+                    parser.exit(1, f"Diagnostic read failed: {exc}\n")
+                print(f"Diagnostic read failed: {exc}", flush=True)
+            if not args.repeat:
+                return
+            time.sleep(max(0, args.period - (time.monotonic() - started)))
+
     if args.id or args.read_address is not None:
-        address = (5001 if args.id else args.read_address) + args.address_offset
+        address = (5001 if args.id else args.read_address) + address_offset
         count = 6 if args.id else args.count
         try:
             regs = read_registers(args.host, args.port, address, count, args.unit_id)
@@ -124,8 +274,9 @@ def main() -> None:
                           "address": address, "registers": regs}))
         return
 
-    print(f"Publishing to {args.service} every {PERIOD_S}s. Ctrl+C to stop.")
+    print(f"Publishing to {args.service} every {args.period}s. Ctrl+C to stop.")
     while True:
+        started = time.monotonic()
         try:
             raw = fake_controller() if args.fake else read_controller(args.host, args.port, args.unit_id)
             sample = normalize(raw, "MOCK" if args.fake else "LIVE_VALID")
@@ -134,9 +285,11 @@ def main() -> None:
             sample = normalize(None, "DISCONNECTED")
         try:
             publish(sample, args.service)
-        except OSError as exc:
-            print(f"Workflow service not reachable ({exc}). Is 'npm start' running?")
-        time.sleep(PERIOD_S)
+        except HTTPError as exc:
+            print(f"Workflow service rejected telemetry (HTTP {exc.code}): {exc.read().decode('utf-8', errors='replace')}")
+        except (URLError, TimeoutError, OSError) as exc:
+            print(f"Workflow service request to {args.service} failed ({exc}). Check npm start, the URL and local network/proxy settings.")
+        time.sleep(max(0, args.period - (time.monotonic() - started)))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,14 @@
+import io
+import json
+import struct
 import unittest
 from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
 
-from adapter.marks_adapter import main, normalize, read_controller, read_registers
+from adapter.marks_adapter import (
+    diagnostic_blocks, main, mapped_diagnostic_blocks, normalize, read_blocks, read_controller, read_registers,
+)
+from server.app import validate_sample
 
 
 class PoweredOnDefrostAdapterTests(unittest.TestCase):
@@ -46,6 +53,7 @@ class PoweredOnDefrostAdapterTests(unittest.TestCase):
         sample = normalize(None, "DISCONNECTED")
         for field in ("T_SUCTION", "P_EVAP", "T_SAT", "SH", "VALVE_CMD"):
             self.assertIsNone(sample[field])
+        validate_sample(sample)
 
     def test_selected_connection_is_passed_to_reader(self):
         with patch("sys.argv", ["marks_adapter.py", "--host", "192.0.2.1", "--port", "1502", "--unit-id", "7"]), \
@@ -140,6 +148,90 @@ class RegisterReadTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as error:
                 main()
         self.assertEqual(error.exception.code, 1)
+
+    def test_multiple_blocks_use_one_connection_and_address_offset(self):
+        client = self.client([123, 456])
+        client.read_holding_registers.return_value.registers = [123, 456]
+        with patch("adapter.marks_adapter.create_modbus_client", return_value=client):
+            values = read_blocks("192.0.2.1", 502, ((5001, 2), (6050, 2)), 7, -1)
+        self.assertEqual(values, {5001: 123, 5002: 456, 6050: 123, 6051: 456})
+        self.assertEqual(client.read_holding_registers.call_count, 2)
+        client.read_holding_registers.assert_any_call(address=5000, count=2, device_id=7)
+        client.read_holding_registers.assert_any_call(address=6049, count=2, device_id=7)
+        client.close.assert_called_once()
+
+    def test_diagnostics_decode_candidates_and_detect_frozen_heartbeat(self):
+        values = {address: 0 for address in range(5001, 5008)}
+        values.update({address: 0 for address in range(6050, 6077)})
+        for address, value in ((6054, -4.0), (6056, 2.25), (6063, 40.0)):
+            values[address], values[address + 1] = struct.unpack(">HH", struct.pack(">f", value))
+        values[6076] = 123
+        with patch("adapter.marks_adapter.read_blocks", return_value=values), \
+                patch("adapter.marks_adapter.time.monotonic", side_effect=[0, 0.1, 4, 4.1]):
+            result, heartbeat = diagnostic_blocks("localhost", 502, 255, 0, "big", 6075, None)
+            self.assertEqual(result["candidate_float32"]["P_EVAP_6056_raw"], 2.25)
+            self.assertEqual(result["candidate_heartbeat"]["value"], 123)
+            with self.assertRaisesRegex(TimeoutError, "heartbeat 6075 unchanged"):
+                diagnostic_blocks("localhost", 502, 255, 0, "big", 6075, heartbeat)
+
+    def test_repeated_diagnostics_never_publish_telemetry(self):
+        with patch("sys.argv", ["marks_adapter.py", "--blocks", "--repeat"]), \
+                patch("adapter.marks_adapter.diagnostic_blocks", return_value=({"mode": "diagnostic"}, None)), \
+                patch("adapter.marks_adapter.publish") as publish, \
+                patch("adapter.marks_adapter.time.sleep", side_effect=KeyboardInterrupt), \
+                patch("builtins.print"):
+            with self.assertRaises(KeyboardInterrupt):
+                main()
+        publish.assert_not_called()
+
+    def test_jp_mapping_diagnostics_decode_readings_without_inventing_fault_input(self):
+        values = {address: 0 for start, count in ((5003, 7), (7286, 4), (7291, 12))
+                  for address in range(start, start + count)}
+        values.update({5003: 1, 5004: 2, 5005: 3, 5006: 0, 5007: 42,
+                       7287: 1234, 7288: 1, 7289: 5, 7299: 40, 7302: 1})
+        for address, value in ((7291, -4.0), (7293, 2.25), (7295, -10.0), (7297, 6.0)):
+            values[address], values[address + 1] = struct.unpack(">HH", struct.pack(">f", value))
+        with patch("adapter.marks_adapter.read_blocks", return_value=values) as read, \
+                patch("adapter.marks_adapter.time.monotonic", side_effect=[0, 0.1, 4, 4.1]):
+            result, heartbeat = mapped_diagnostic_blocks("localhost", 502, 255, -1, "big", None)
+            read.assert_called_with("localhost", 502, ((5003, 7), (7286, 4), (7291, 12)), 255, -1)
+            decoded = result["candidate_values"]
+            self.assertEqual(decoded["APP_VERSION"], "1.2.3.42")
+            self.assertEqual(decoded["T_SUCTION"], -4.0)
+            self.assertEqual(decoded["P_EVAP_raw"], 2.25)
+            self.assertEqual(decoded["T_SAT"], -10.0)
+            self.assertEqual(decoded["SH"], 6.0)
+            self.assertEqual(decoded["VALVE_CMD_raw"], 40)
+            self.assertNotIn("FAULT_REQUEST", decoded)
+            with self.assertRaisesRegex(TimeoutError, "Heartbeat 7289 unchanged"):
+                mapped_diagnostic_blocks("localhost", 502, 255, -1, "big", heartbeat)
+
+    def test_jp_mapping_rejects_bad_sentinel_and_never_publishes(self):
+        values = {7287: 123}
+        with patch("adapter.marks_adapter.read_blocks", return_value=values), \
+                patch("adapter.marks_adapter.time.monotonic", side_effect=[0, 0.1]):
+            with self.assertRaisesRegex(ValueError, "Sentinel register 7287"):
+                mapped_diagnostic_blocks("localhost", 502, 255, -1, "big", None)
+        with patch("sys.argv", ["marks_adapter.py", "--mapped-blocks"]), \
+                patch("adapter.marks_adapter.mapped_diagnostic_blocks",
+                      return_value=({"mode": "diagnostic only"}, (1, 0))) as read, \
+                patch("adapter.marks_adapter.publish") as publish, \
+                patch("builtins.print"):
+            main()
+        read.assert_called_once_with("127.0.0.1", 502, 255, -1, "big", None)
+        publish.assert_not_called()
+
+    def test_http_rejection_is_reported_as_rejection_not_connection_failure(self):
+        error = HTTPError("http://127.0.0.1:8765/api/telemetry", 400, "Bad Request", {},
+                          io.BytesIO(json.dumps({"error": "invalid sample"}).encode()))
+        with patch("sys.argv", ["marks_adapter.py", "--fake"]), \
+                patch("adapter.marks_adapter.publish", side_effect=error), \
+                patch("adapter.marks_adapter.time.sleep", side_effect=KeyboardInterrupt), \
+                patch("builtins.print") as log:
+            with self.assertRaises(KeyboardInterrupt):
+                main()
+        self.assertTrue(any("HTTP 400" in str(call) and "invalid sample" in str(call)
+                            for call in log.call_args_list))
 
 
 if __name__ == "__main__":

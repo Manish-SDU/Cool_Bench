@@ -39,7 +39,7 @@ FAULT_STATE = 3
 WORD_ORDER = "big"
 
 # Documented (1-based) addresses.
-ADDR_VERSION = 5001       # major, minor, patch (16-bit each), then build (32-bit)
+ADDR_VERSION = 5003       # major, minor, patch (16-bit each), then build (32-bit)
 TEST_VALUE = 7287         # sentinel, should read 1234
 ADDR_STATE = 7288         # 16-bit
 ADDR_HEARTBEAT = 7289     # 16-bit, must tick; verify by running --blocks twice
@@ -58,11 +58,11 @@ EXPECTED_APP_VERSION = None   # e.g. "7.8.0.123"
 # Each block is (documented start, count). Documented 7290 (wire 7289) is
 # unreadable, so the block is split around it. Blocks must start and end on
 # whole-variable boundaries, or the controller answers "illegal data address".
-# NOTE: (5001, 7) worked with offset 0 earlier. With offset 1 it reads wire
-# 5000-5006; if that fails, give this block its own offset or check the map.
-BLOCKS = [(5001, 7), (7286, 4), (7291, 12)]
+# NOTE: (5003, 7) worked with offset 0 earlier. With offset 1 it reads wire
+# 5002-5008; if that fails, give this block its own offset or check the map.
+BLOCKS = [(5003, 7), (7286, 4), (7291, 12)]
 
-PRESSURE_IS_GAUGE = True  # True: controller gives bar(g), convert to bar(a)
+PRESSURE_IS_GAUGE = False  # True: controller gives bar(g), convert to bar(a)
 ATMOSPHERIC_BAR = 1.013
 
 _last_hb = None
@@ -207,7 +207,7 @@ def normalize(raw: dict | None, quality: str) -> dict:
         "T_SAT": raw.get("t_sat"),
         "SH": raw.get("sh"),
         "VALVE_CMD": raw.get("valve"),
-        "STATE": STATE_CODES.get(raw.get("state"), "INIT"),
+        "STATE": STATE_CODES.get(raw.get("state"), "UNKNOWN"),
         "DEFROST_REQUEST": bool(raw.get("defrost", False)),
         "FAULT_REQUEST": bool(raw.get("fault", False)),
         "SENSOR_VALID": bool(raw.get("sensor_ok", False)),
@@ -279,7 +279,7 @@ def main() -> None:
             time.sleep(delay)
         else:
             next_tick = time.monotonic()  # running late: don't catch up in a burst
-
+        
         try:
             if args.fake:
                 sample = normalize(fake_controller(), "MOCK")
@@ -288,6 +288,7 @@ def main() -> None:
         except Exception as exc:  # any read failure must be visible, never a silent old value
             print(f"Read failed: {exc}")
             sample = normalize(None, "DISCONNECTED")
+        print(f"[{sample['transport_quality']}] T_SUCTION={sample['T_SUCTION']} STATE={sample['STATE']}")
         try:
             publish(sample, args.service)
         except OSError as exc:

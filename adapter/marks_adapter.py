@@ -51,7 +51,11 @@ ADDR_VALVE = 7299         # 16-bit (NOT float32: 7300 is the alarm register)
 ADDR_ALARM = 7300         # 16-bit
 ADDR_DEFROST = 7301       # 16-bit
 ADDR_SENSOR_OK = 7302     # 16-bit; check the map for whether 0 or 1 means OK
-
+ADDR_SMV_POS = 7303         # float32 (2 registers: 7303-7304), 0-100%
+ADDR_SMV_ENABLED = 7305     # 16-bit bool
+ADDR_SMV_CFG_ERR = 7306     # 16-bit bool
+ADDR_PHYS_SENSOR_OK = 7307  # 16-bit bool (physical sensor validity)
+ADDR_SIM_MODE = 7308
 VALVE_SCALE = 1.0         # set to 0.1 etc. if the map says the valve is scaled
 EXPECTED_APP_VERSION = None   # e.g. "7.8.0.123"
 
@@ -60,7 +64,7 @@ EXPECTED_APP_VERSION = None   # e.g. "7.8.0.123"
 # whole-variable boundaries, or the controller answers "illegal data address".
 # NOTE: (5003, 7) worked with offset 0 earlier. With offset 1 it reads wire
 # 5002-5008; if that fails, give this block its own offset or check the map.
-BLOCKS = [(5003, 7), (7286, 4), (7291, 12)]
+BLOCKS = [(5003, 7), (7286, 4), (7291, 18)]
 
 PRESSURE_IS_GAUGE = False  # True: controller gives bar(g), convert to bar(a)
 ATMOSPHERIC_BAR = 1.013
@@ -165,6 +169,11 @@ def decode(values: dict) -> dict:
         "state": state,
         "defrost": bool(values[ADDR_DEFROST]),
         "sensor_ok": bool(values[ADDR_SENSOR_OK]),
+        "smv_pos": to_f32(values, ADDR_SMV_POS),
+        "smv_enabled": bool(values[ADDR_SMV_ENABLED]),
+        "smv_config_error": bool(values[ADDR_SMV_CFG_ERR]),
+        "physical_sensor_valid": bool(values[ADDR_PHYS_SENSOR_OK]),
+        "simulation_mode": bool(values[ADDR_SIM_MODE]),
         "app_version": app_version(values),
     }
 
@@ -212,6 +221,11 @@ def normalize(raw: dict | None, quality: str) -> dict:
         "FAULT_REQUEST": bool(raw.get("fault", False)),
         "SENSOR_VALID": bool(raw.get("sensor_ok", False)),
         "ALARM_ACTIVE": bool(raw.get("alarm", False)),
+        "SMV_POS": raw.get("smv_pos"),
+        "SMV_ENABLED": bool(raw.get("smv_enabled", False)),
+        "SMV_CONFIG_ERROR": bool(raw.get("smv_config_error", False)),
+        "PHYSICAL_SENSOR_VALID": bool(raw.get("physical_sensor_valid", False)),
+        "SIMULATION_MODE": bool(raw.get("simulation_mode", False)),
         "APP_VERSION": raw.get("app_version") or "unknown",
     }
 

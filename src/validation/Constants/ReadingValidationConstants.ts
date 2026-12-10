@@ -9,6 +9,7 @@ export const numericalFields: ReadonlyArray<NumericalReadingField> = [
     "T_SAT",
     "SH",
     "VALVE_CMD",
+    "SMV_POS",
     "receivedAtMilliseconds",
     "recordedAtMilliseconds",
 ];
@@ -25,6 +26,10 @@ export const booleanFields: ReadonlyArray<BooleanReadingField> = [
     "FAULT_REQUEST",
     "SENSOR_VALID",
     "ALARM_ACTIVE",
+    "SMV_ENABLED",
+    "SMV_CONFIG_ERROR",
+    "PHYSICAL_SENSOR_VALID",
+    "SIMULATION_MODE",
 ];
 
 export const allowedQualities: ReadonlyArray<Quality> = [

@@ -107,7 +107,7 @@ app.innerHTML = `
           </fieldset>
         </aside>
       </div>
-      <section class="telemetry panel" data-guide-target="values" aria-labelledby="telemetry-title"><h3 id="telemetry-title">Controller readings</h3><dl id="values"></dl><details><summary>Sample details</summary><dl id="values-details"></dl><p id="sample-time" class="fine-print">Waiting for a sample.</p><p class="fine-print">Valve command is requested opening, not measured position.</p></details></section>
+      <section class="telemetry panel" data-guide-target="values" aria-labelledby="telemetry-title"><h3 id="telemetry-title">Controller readings</h3><dl id="values"></dl><details><summary>Sample details</summary><dl id="values-details"></dl><p id="sample-time" class="fine-print">Waiting for a sample.</p><p class="fine-print">Valve command and reported SMV position are controller values, not independent physical position measurements.</p></details></section>
     </section>
     <section class="section" id="evidence" data-guide-target="notebook" aria-labelledby="evidence-title">
       <div class="section-heading"><div><h2 id="evidence-title">Notebook <span id="notebook-count" class="count">0</span></h2><p>Live evidence is protected.</p></div><div class="notebook-actions"><button id="export-notebook" class="secondary-button" type="button">Export</button><button id="clear-mock" class="text-button" type="button">Clear mock runs</button></div></div>
@@ -578,6 +578,10 @@ function renderSample(): void {
   const details = sample ? [
     ['Sensor valid', String(sample.SENSOR_VALID)], ['Alarm active', String(sample.ALARM_ACTIVE)],
     ['Defrost request', String(sample.DEFROST_REQUEST)], ['Fault request', String(sample.FAULT_REQUEST)],
+    ['Reported SMV position', format(sample.SMV_POS, '%')], ['SMV enabled', readableBoolean(sample.SMV_ENABLED)],
+    ['SMV configuration error', readableBoolean(sample.SMV_CONFIG_ERROR)],
+    ['Physical sensor valid', readableBoolean(sample.PHYSICAL_SENSOR_VALID)],
+    ['Controller simulation mode', readableBoolean(sample.SIMULATION_MODE)],
   ] : [];
   setHtml('values-details', details.map(([name, value]) => `<div><dt>${name}</dt><dd>${escape(value)}</dd></div>`).join(''));
   const stale = sample && Date.now() - Date.parse(sample.sample_received_at) > config.max_sample_age_ms;
@@ -587,6 +591,10 @@ function renderSample(): void {
 
 function format(value: number | null, unit: string): string {
   return value === null ? 'Unknown' : `${value.toFixed(2)} ${unit}`;
+}
+
+function readableBoolean(value: boolean | null): string {
+  return value === null ? 'Unavailable' : String(value);
 }
 
 async function refreshHistory(): Promise<void> {

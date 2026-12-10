@@ -19,6 +19,11 @@ export class ReadingProcessingService implements IReadingProcessingService {
             FAULT_REQUEST: null,
             SENSOR_VALID: null,
             ALARM_ACTIVE: null,
+            SMV_POS: null,
+            SMV_ENABLED: null,
+            SMV_CONFIG_ERROR: null,
+            PHYSICAL_SENSOR_VALID: null,
+            SIMULATION_MODE: null,
             APP_VERSION: null,
             transport_quality: null,
             receivedAtMilliseconds: null,
@@ -53,7 +58,10 @@ export class ReadingProcessingService implements IReadingProcessingService {
             }
 
             const value = values[field];
-            if (isDefrost && (field === "T_SAT" || field === "SH") && value === null) {
+            if (value === null && (
+                field === "SMV_POS" ||
+                (isDefrost && (field === "T_SAT" || field === "SH"))
+            )) {
                 sample[field] = null;
                 continue;
             }
@@ -80,6 +88,13 @@ export class ReadingProcessingService implements IReadingProcessingService {
         for (const field of booleanFields) {
             if (!Object.hasOwn(values, field)) {
                 errors.push(`${field} is required.`);
+            } else if (values[field] === null && (
+                field === "SMV_ENABLED" ||
+                field === "SMV_CONFIG_ERROR" ||
+                field === "PHYSICAL_SENSOR_VALID" ||
+                field === "SIMULATION_MODE"
+            )) {
+                sample[field] = null;
             } else if (typeof values[field] !== "boolean") {
                 errors.push(`${field} must be true or false.`);
             } else {

@@ -96,6 +96,24 @@ it("allows unavailable T_SAT and SH only during the T03 DEFROST interval", () =>
     assert.ok(h.workflow.run.samples.some(sample => sample.STATE === "DEFROST" && sample.T_SAT === null && sample.SH === null));
 });
 
+it("accepts unavailable new controller diagnostics without treating them as false", () => {
+    const sample = new Simulator().sample(epoch);
+    sample.SMV_POS = null;
+    sample.SMV_ENABLED = null;
+    sample.SMV_CONFIG_ERROR = null;
+    sample.PHYSICAL_SENSOR_VALID = null;
+    sample.SIMULATION_MODE = null;
+
+    const processed = new ReadingProcessingService().process(sample, epoch);
+
+    assert.equal(processed.readingValidationResult.valid, true);
+    assert.equal(processed.SMV_POS, null);
+    assert.equal(processed.SMV_ENABLED, null);
+    assert.equal(processed.SMV_CONFIG_ERROR, null);
+    assert.equal(processed.PHYSICAL_SENSOR_VALID, null);
+    assert.equal(processed.SIMULATION_MODE, null);
+});
+
 it("does not accept a T02 superheat rise below the current 5 K draft target", () => {
     const h = harness("T02");
     h.until(0, 3000);

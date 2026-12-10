@@ -51,7 +51,8 @@ class PoweredOnDefrostAdapterTests(unittest.TestCase):
 
     def test_failed_values_are_never_replaced_with_fabricated_measurements(self):
         sample = normalize(None, "DISCONNECTED")
-        for field in ("T_SUCTION", "P_EVAP", "T_SAT", "SH", "VALVE_CMD"):
+        for field in ("T_SUCTION", "P_EVAP", "T_SAT", "SH", "VALVE_CMD", "SMV_POS",
+                      "SMV_ENABLED", "SMV_CONFIG_ERROR", "PHYSICAL_SENSOR_VALID", "SIMULATION_MODE"):
             self.assertIsNone(sample[field])
         validate_sample(sample)
 
@@ -185,16 +186,18 @@ class RegisterReadTests(unittest.TestCase):
         publish.assert_not_called()
 
     def test_jp_mapping_diagnostics_decode_readings_without_inventing_fault_input(self):
-        values = {address: 0 for start, count in ((5003, 7), (7286, 4), (7291, 12))
+        values = {address: 0 for start, count in ((5003, 7), (7286, 4), (7291, 18))
                   for address in range(start, start + count)}
         values.update({5003: 1, 5004: 2, 5005: 3, 5006: 0, 5007: 42,
-                       7287: 1234, 7288: 1, 7289: 5, 7299: 40, 7302: 1})
-        for address, value in ((7291, -4.0), (7293, 2.25), (7295, -10.0), (7297, 6.0)):
+                       7287: 1234, 7288: 1, 7289: 5, 7299: 40, 7302: 1,
+                       7305: 1, 7306: 0, 7307: 1, 7308: 1})
+        for address, value in ((7291, -4.0), (7293, 2.25), (7295, -10.0),
+                               (7297, 6.0), (7303, 55.5)):
             values[address], values[address + 1] = struct.unpack(">HH", struct.pack(">f", value))
         with patch("adapter.marks_adapter.read_blocks", return_value=values) as read, \
                 patch("adapter.marks_adapter.time.monotonic", side_effect=[0, 0.1, 4, 4.1]):
             result, heartbeat = mapped_diagnostic_blocks("localhost", 502, 255, -1, "big", None)
-            read.assert_called_with("localhost", 502, ((5003, 7), (7286, 4), (7291, 12)), 255, -1)
+            read.assert_called_with("localhost", 502, ((5003, 7), (7286, 4), (7291, 18)), 255, -1)
             decoded = result["candidate_values"]
             self.assertEqual(decoded["APP_VERSION"], "1.2.3.42")
             self.assertEqual(decoded["T_SUCTION"], -4.0)
@@ -202,6 +205,11 @@ class RegisterReadTests(unittest.TestCase):
             self.assertEqual(decoded["T_SAT"], -10.0)
             self.assertEqual(decoded["SH"], 6.0)
             self.assertEqual(decoded["VALVE_CMD_raw"], 40)
+            self.assertEqual(decoded["SMV_POS"], 55.5)
+            self.assertEqual(decoded["SMV_ENABLED_raw"], 1)
+            self.assertEqual(decoded["SMV_CONFIG_ERROR_raw"], 0)
+            self.assertEqual(decoded["PHYSICAL_SENSOR_VALID_raw"], 1)
+            self.assertEqual(decoded["SIMULATION_MODE_raw"], 1)
             self.assertNotIn("FAULT_REQUEST", decoded)
             with self.assertRaisesRegex(TimeoutError, "Heartbeat 7289 unchanged"):
                 mapped_diagnostic_blocks("localhost", 502, 255, -1, "big", heartbeat)

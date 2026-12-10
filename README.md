@@ -139,6 +139,13 @@ Still open before live mode:
   The merge retains a disconnected sample accepted by the service, and does not
   derive the separate `FAULT_REQUEST` physical input from `STATE == FAULT`.
   Confirm that mapping and the other output semantics before live use.
+  Marks's five added diagnostics (SMV position, SMV enabled/configuration error,
+  physical sensor validity, and simulation mode) are now captured in run
+  samples, shown in sample details, and included in CSV evidence. They are
+  capture-only and do not change verdicts; reported SMV position is not
+  independent physical feedback. The supplied map is at
+  [adapter/maps/MB_Default.mdf](adapter/maps/MB_Default.mdf), and its decoding
+  still needs simulator comparison before live use.
 - JP's PLC program and mappings have been provided to Marks; according to
   Marks, the program runs in the simulator. The current check is whether the
   adapter reads and decodes each output correctly, especially state,

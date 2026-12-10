@@ -17,6 +17,11 @@ export interface Sample {
   FAULT_REQUEST: boolean;
   SENSOR_VALID: boolean;
   ALARM_ACTIVE: boolean;
+  SMV_POS: number | null;
+  SMV_ENABLED: boolean | null;
+  SMV_CONFIG_ERROR: boolean | null;
+  PHYSICAL_SENSOR_VALID: boolean | null;
+  SIMULATION_MODE: boolean | null;
   APP_VERSION: string;
 }
 
@@ -81,13 +86,19 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 function assertSample(value: unknown): asserts value is Sample {
   if (!isRecord(value)) throw new Error('Telemetry must be a normalized object.');
-  for (const key of ['T_SUCTION', 'P_EVAP', 'T_SAT', 'SH', 'VALVE_CMD']) {
+  for (const key of ['T_SUCTION', 'P_EVAP', 'T_SAT', 'SH', 'VALVE_CMD', 'SMV_POS']) {
     if (value[key] !== null && (typeof value[key] !== 'number' || !Number.isFinite(value[key]))) {
       throw new Error(`Invalid or missing telemetry field: ${key}.`);
     }
   }
+  if (typeof value.SMV_POS === 'number' && (value.SMV_POS < 0 || value.SMV_POS > 100)) {
+    throw new Error('SMV_POS must be between 0 and 100 percent.');
+  }
   for (const key of ['DEFROST_REQUEST', 'FAULT_REQUEST', 'SENSOR_VALID', 'ALARM_ACTIVE']) {
     if (typeof value[key] !== 'boolean') throw new Error(`Expected boolean ${key}.`);
+  }
+  for (const key of ['SMV_ENABLED', 'SMV_CONFIG_ERROR', 'PHYSICAL_SENSOR_VALID', 'SIMULATION_MODE']) {
+    if (value[key] !== null && typeof value[key] !== 'boolean') throw new Error(`Expected boolean or null ${key}.`);
   }
   if (!states.some(state => state === value.STATE)) throw new Error('Unknown STATE; map raw controller codes first.');
   if (!qualities.some(quality => quality === value.transport_quality)) throw new Error('Unknown transport_quality.');

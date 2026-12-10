@@ -21,7 +21,9 @@ def sample():
         "sample_received_at": "2026-10-23T10:00:00+00:00", "transport_quality": "LIVE_VALID",
         "T_SUCTION": 3, "P_EVAP": 3, "T_SAT": -5, "SH": 8, "VALVE_CMD": 40,
         "STATE": "NORMAL", "DEFROST_REQUEST": False, "FAULT_REQUEST": False,
-        "SENSOR_VALID": True, "ALARM_ACTIVE": False, "APP_VERSION": "test-1",
+        "SENSOR_VALID": True, "ALARM_ACTIVE": False, "SMV_POS": 40,
+        "SMV_ENABLED": True, "SMV_CONFIG_ERROR": False, "PHYSICAL_SENSOR_VALID": True,
+        "SIMULATION_MODE": False, "APP_VERSION": "test-1",
     }
 
 
@@ -298,7 +300,8 @@ class TelemetryTests(unittest.TestCase):
         value["SH"] = None
         validate_sample(value)
         for key, bad in (("STATE", 1), ("SENSOR_VALID", 1), ("SH", float("nan")),
-                         ("P_EVAP", True), ("APP_VERSION", "")):
+                         ("P_EVAP", True), ("SMV_POS", 101), ("SMV_ENABLED", "true"),
+                         ("PHYSICAL_SENSOR_VALID", 1), ("APP_VERSION", "")):
             invalid = {**sample(), key: bad}
             with self.subTest(key=key), self.assertRaises(ValueError):
                 validate_sample(invalid)

@@ -39,6 +39,10 @@ confirmation.
 | `SENSOR_VALID` | true/false | False when a required sensor fails the controller's validity checks |
 | `ALARM_ACTIVE` | true/false | True when a fault alarm is active; confirm agreed reset/latching behavior |
 | `APP_VERSION` | text | Deployed application version/build ID; still to be confirmed |
+| `SMV_POS` | 0 to 100 % | Controller-reported SMV position, not independent physical feedback |
+| `SMV_ENABLED`, `SMV_CONFIG_ERROR` | true/false | SMV status diagnostics |
+| `PHYSICAL_SENSOR_VALID` | true/false | Controller-reported physical sensor validity |
+| `SIMULATION_MODE` | true/false | Controller-reported simulation status |
 
 Do not treat these intended definitions as implemented or verified. If a
 required live value is unavailable, keep live validation blocked rather than
@@ -62,7 +66,7 @@ integer, signedness, scaling or word order.
 | `STATE` | JP's intended codes: INIT=0, NORMAL=1, DEFROST=2, FAULT=3 | Register, width, signedness and decoding still need live confirmation |
 | `DEFROST_REQUEST`, `FAULT_REQUEST`, `SENSOR_VALID`, `ALARM_ACTIVE` | JP's intended semantics are listed above | Map each distinct signal and verify polarity, latching/reset behavior and availability |
 
-## Mapping update (8 December)
+## Mapping update (10 December)
 
 Commit `5331626` on `origin/marks-adapter` corrects readings based on JP's
 comments. Its register decoding is merged as `--mapped-blocks` diagnostics.
@@ -81,7 +85,17 @@ has not been independently verified here; `read_controller()` remains blocked.
 | `ALARM_ACTIVE` | 7300, 16-bit nonzero means active | Confirm polarity and alarm semantics |
 | `DEFROST_REQUEST` | 7301, 16-bit nonzero means true | Confirm this is the accepted request signal, not merely defrost state |
 | `SENSOR_VALID` | 7302, 16-bit nonzero means true | Confirm polarity and which sensors it covers |
+| `SMV_POS` | 7303-7304, float32, 0-100% | Confirm encoding, word order, scale and whether this is only a reported estimate |
+| `SMV_ENABLED` | 7305, 16-bit boolean | Confirm encoding and polarity |
+| `SMV_CONFIG_ERROR` | 7306, 16-bit boolean | Confirm encoding and polarity |
+| `PHYSICAL_SENSOR_VALID` | 7307, 16-bit boolean | Confirm encoding, polarity and covered sensors |
+| `SIMULATION_MODE` | 7308, 16-bit boolean | Confirm encoding and polarity |
 | `FAULT_REQUEST` | No separate input mapped; branch derives it from `STATE == FAULT` | Map the physical fault-switch input separately; state is not a substitute |
+
+The updated supplied map is kept at `adapter/maps/MB_Default.mdf`. The adapter
+reads the additional registers in diagnostic mode and exposes nullable fields
+for UI display and evidence export. No new PASS/FAIL criteria use them unless
+the team confirms their meaning and acceptance rules.
 
 The branch assumes one-based documented addresses, big-word-order float32 values,
 and absolute pressure. Those assumptions need confirmation against JP's map and

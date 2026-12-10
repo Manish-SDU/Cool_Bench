@@ -4,7 +4,8 @@ export function samplesCsv(run: Run): string {
   const keys: (keyof Sample)[] = [
     'sample_received_at', 'transport_quality', 'T_SUCTION', 'P_EVAP', 'T_SAT', 'SH',
     'VALVE_CMD', 'STATE', 'DEFROST_REQUEST', 'FAULT_REQUEST', 'SENSOR_VALID',
-    'ALARM_ACTIVE', 'APP_VERSION',
+    'ALARM_ACTIVE', 'SMV_POS', 'SMV_ENABLED', 'SMV_CONFIG_ERROR',
+    'PHYSICAL_SENSOR_VALID', 'SIMULATION_MODE', 'APP_VERSION',
   ];
   const cell = (value: unknown): string => {
     let text = value === null ? '' : String(value);

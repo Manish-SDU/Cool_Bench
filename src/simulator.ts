@@ -36,13 +36,16 @@ export class Simulator {
     const state = this.fault ? 'FAULT' : now < this.defrostUntil ? 'DEFROST' : 'NORMAL';
     const saturation = Math.round(saturationFromTable(this.pressure) * 100) / 100;
     const sh = this.temperature - saturation;
+    const valve = state !== 'NORMAL' ? 0 : Math.max(0, Math.min(100, 40 + (sh - 6) * 5));
     const sample: Sample = {
       sample_received_at: new Date(now).toISOString(),
       transport_quality: this.connected ? 'MOCK' : 'DISCONNECTED',
       T_SUCTION: this.temperature, P_EVAP: this.pressure, T_SAT: saturation, SH: sh,
-      VALVE_CMD: state !== 'NORMAL' ? 0 : Math.max(0, Math.min(100, 40 + (sh - 6) * 5)),
+      VALVE_CMD: valve, SMV_POS: valve,
       STATE: state, DEFROST_REQUEST: this.defrost, FAULT_REQUEST: this.fault,
-      SENSOR_VALID: true, ALARM_ACTIVE: this.fault, APP_VERSION: 'synthetic-demo-1',
+      SENSOR_VALID: true, ALARM_ACTIVE: this.fault, SMV_ENABLED: true,
+      SMV_CONFIG_ERROR: false, PHYSICAL_SENSOR_VALID: true, SIMULATION_MODE: true,
+      APP_VERSION: 'synthetic-demo-1',
     };
     this.previousSample = sample;
     return sample;

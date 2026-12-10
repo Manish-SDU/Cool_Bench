@@ -22,15 +22,20 @@ def validate_sample(sample: Any) -> None:
     if not isinstance(sample, dict):
         raise ValueError("Telemetry must be an object.")
     timestamp(sample.get("sample_received_at"))
-    for key in ("T_SUCTION", "P_EVAP", "T_SAT", "SH", "VALVE_CMD"):
+    for key in ("T_SUCTION", "P_EVAP", "T_SAT", "SH", "VALVE_CMD", "SMV_POS"):
         value = sample.get(key)
         if key not in sample or (value is not None and (
             isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
         )):
             raise ValueError(f"Missing or invalid numeric field: {key}.")
+    if sample["SMV_POS"] is not None and not 0 <= sample["SMV_POS"] <= 100:
+        raise ValueError("SMV_POS must be between 0 and 100 percent.")
     for key in ("DEFROST_REQUEST", "FAULT_REQUEST", "SENSOR_VALID", "ALARM_ACTIVE"):
         if not isinstance(sample.get(key), bool):
             raise ValueError(f"Expected boolean {key}.")
+    for key in ("SMV_ENABLED", "SMV_CONFIG_ERROR", "PHYSICAL_SENSOR_VALID", "SIMULATION_MODE"):
+        if key not in sample or (sample[key] is not None and not isinstance(sample[key], bool)):
+            raise ValueError(f"Expected boolean or null {key}.")
     if sample.get("STATE") not in {"INIT", "NORMAL", "DEFROST", "FAULT"}:
         raise ValueError("Map STATE to INIT/NORMAL/DEFROST/FAULT before publishing.")
     if sample.get("transport_quality") not in {"MOCK", "LIVE_VALID", "STALE", "DISCONNECTED"}:

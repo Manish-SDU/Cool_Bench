@@ -29,9 +29,44 @@ UNIT_ID = 255  # Modbus unit ID of the controller
 SERVICE = "http://127.0.0.1:8765/api/telemetry"
 PERIOD_S = 0.5
 DIAGNOSTIC_BLOCKS = ((5001, 7), (6050, 27))
-MAPPED_BLOCKS = ((5003, 7), (7286, 4), (7291, 12))
+MAPPED_BLOCKS = ((5003, 7), (7286, 4), (7291, 18))
 STALE_AFTER_S = 3.0
 STATE_CODES = {0: "INIT", 1: "NORMAL", 2: "DEFROST", 3: "FAULT"}  # provisional, baseline v0.2 section 3
+
+# Documented (1-based) addresses.
+ADDR_VERSION = 5003       # major, minor, patch (16-bit each), then build (32-bit)
+TEST_VALUE = 7287         # sentinel, should read 1234
+ADDR_STATE = 7288         # 16-bit
+ADDR_HEARTBEAT = 7289     # 16-bit, must tick; verify by running --blocks twice
+ADDR_T_SUCTION = 7291     # float32 (2 registers)
+ADDR_P_EVAP = 7293        # float32
+ADDR_T_SAT = 7295         # float32
+ADDR_SH = 7297            # float32
+ADDR_VALVE = 7299         # 16-bit (NOT float32: 7300 is the alarm register)
+ADDR_ALARM = 7300         # 16-bit
+ADDR_DEFROST = 7301       # 16-bit
+ADDR_SENSOR_OK = 7302     # 16-bit; check the map for whether 0 or 1 means OK
+ADDR_SMV_POS = 7303       # float32 (2 registers: 7303-7304), 0-100%
+ADDR_SMV_ENABLED = 7305   # 16-bit bool
+ADDR_SMV_CFG_ERR = 7306   # 16-bit bool
+ADDR_PHYS_SENSOR_OK = 7307  # 16-bit bool (physical sensor validity)
+ADDR_SIM_MODE = 7308      # 16-bit bool
+VALVE_SCALE = 1.0         # set to 0.1 etc. if the map says the valve is scaled
+EXPECTED_APP_VERSION = None   # e.g. "7.8.0.123"
+
+# Each block is (documented start, count). Documented 7290 (wire 7289) is
+# unreadable, so the block is split around it. Blocks must start and end on
+# whole-variable boundaries, or the controller answers "illegal data address".
+# NOTE: (5003, 7) worked with offset 0 earlier. With offset 1 it reads wire
+# 5002-5008; if that fails, give this block its own offset or check the map.
+BLOCKS = [(5003, 7), (7286, 4), (7291, 18)]
+
+PRESSURE_IS_GAUGE = False  # True: controller gives bar(g), convert to bar(a)
+ATMOSPHERIC_BAR = 1.013
+
+_last_hb = None
+_last_change = None
+
 
 def create_modbus_client(host: str, port: int):
     try:
@@ -158,6 +193,11 @@ def mapped_diagnostic_blocks(host: str, port: int, unit_id: int, address_offset:
             "ALARM_ACTIVE_raw": values[7300],
             "DEFROST_REQUEST_raw": values[7301],
             "SENSOR_VALID_raw": values[7302],
+            "SMV_POS": decode_candidate_float(values, ADDR_SMV_POS, word_order),
+            "SMV_ENABLED_raw": values[ADDR_SMV_ENABLED],
+            "SMV_CONFIG_ERROR_raw": values[ADDR_SMV_CFG_ERR],
+            "PHYSICAL_SENSOR_VALID_raw": values[ADDR_PHYS_SENSOR_OK],
+            "SIMULATION_MODE_raw": values[ADDR_SIM_MODE],
         },
     }
     return result, previous_heartbeat
@@ -177,7 +217,9 @@ def fake_controller() -> dict:
     t_suction = 3.0 + random.uniform(-0.05, 0.05)
     return {"t_suction": t_suction, "p_evap": 3.0, "t_sat": t_sat, "sh": t_suction - t_sat,
             "valve": 40.0, "state": 1, "defrost": False, "fault": False,
-            "sensor_ok": True, "alarm": False, "app_version": "fake-adapter"}
+            "sensor_ok": True, "alarm": False, "smv_pos": 40.0, "smv_enabled": True,
+            "smv_config_error": False, "physical_sensor_valid": True, "simulation_mode": True,
+            "app_version": "fake-adapter"}
 
 
 def normalize(raw: dict | None, quality: str) -> dict:
@@ -197,6 +239,11 @@ def normalize(raw: dict | None, quality: str) -> dict:
         "FAULT_REQUEST": bool(raw.get("fault", False)),
         "SENSOR_VALID": bool(raw.get("sensor_ok", False)),
         "ALARM_ACTIVE": bool(raw.get("alarm", False)),
+        "SMV_POS": raw.get("smv_pos"),
+        "SMV_ENABLED": None if raw.get("smv_enabled") is None else bool(raw["smv_enabled"]),
+        "SMV_CONFIG_ERROR": None if raw.get("smv_config_error") is None else bool(raw["smv_config_error"]),
+        "PHYSICAL_SENSOR_VALID": None if raw.get("physical_sensor_valid") is None else bool(raw["physical_sensor_valid"]),
+        "SIMULATION_MODE": None if raw.get("simulation_mode") is None else bool(raw["simulation_mode"]),
         "APP_VERSION": raw.get("app_version") or "unknown",
     }
 

@@ -19,7 +19,9 @@ function reading(ms: number, overrides: Partial<ControllerSample> = {}): Control
         T_SUCTION: temperature, P_EVAP: pressure, T_SAT: saturation,
         SH: temperature - saturation, VALVE_CMD: 40, STATE: "NORMAL",
         DEFROST_REQUEST: false, FAULT_REQUEST: false, SENSOR_VALID: true,
-        ALARM_ACTIVE: false, APP_VERSION: config.controller_app_version,
+        ALARM_ACTIVE: false, SMV_POS: 40, SMV_ENABLED: true,
+        SMV_CONFIG_ERROR: false, PHYSICAL_SENSOR_VALID: true, SIMULATION_MODE: false,
+        APP_VERSION: config.controller_app_version,
         transport_quality: "MOCK", receivedAtMilliseconds: epoch + ms,
         recordedAtMilliseconds: epoch + ms, ...overrides,
     });

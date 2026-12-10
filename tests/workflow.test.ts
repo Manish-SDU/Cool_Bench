@@ -49,6 +49,7 @@ describe('normalized contract and reference', () => {
   it.each([
     { SH: NaN }, { P_EVAP: Infinity }, { DEFROST_REQUEST: 1 }, { STATE: 1 },
     { transport_quality: 'GOOD' }, { APP_VERSION: '' }, { sample_received_at: '2026-10-23T10:00:00' },
+    { SMV_POS: NaN }, { SMV_POS: 100.1 }, { SMV_ENABLED: 'true' },
   ])('rejects malformed telemetry %j', overrides => {
     const sample = new Simulator().sample(epoch);
     expect(() => parseSample({ ...sample, ...overrides })).toThrow();
@@ -59,6 +60,18 @@ describe('normalized contract and reference', () => {
     expect(parseSample({ ...sample, STATE: 'DEFROST', T_SAT: null, SH: null })).toMatchObject({
       T_SAT: null,
       SH: null,
+    });
+  });
+  it('records new SMV and sensor diagnostics without applying new verdict rules', () => {
+    const h = harness();
+    h.until(0, BASE, {
+      SMV_POS: 47.5, SMV_ENABLED: false, SMV_CONFIG_ERROR: true,
+      PHYSICAL_SENSOR_VALID: false, SIMULATION_MODE: true,
+    });
+    expect(h.workflow.run.status).toBe('PASS');
+    expect(h.workflow.run.samples[h.workflow.run.samples.length - 1]).toMatchObject({
+      SMV_POS: 47.5, SMV_ENABLED: false, SMV_CONFIG_ERROR: true,
+      PHYSICAL_SENSOR_VALID: false, SIMULATION_MODE: true,
     });
   });
   it.each([
@@ -445,7 +458,7 @@ describe('mock controller', () => {
       const h = harness();
       h.feed(0, { T_SUCTION: 3, P_EVAP: 3, T_SAT: -5, SH: null, VALVE_CMD: 40 });
       const csv = samplesCsv(h.workflow.run);
-      expect(csv.split('\r\n')[0]).toBe('sample_received_at,transport_quality,T_SUCTION,P_EVAP,T_SAT,SH,VALVE_CMD,STATE,DEFROST_REQUEST,FAULT_REQUEST,SENSOR_VALID,ALARM_ACTIVE,APP_VERSION');
+      expect(csv.split('\r\n')[0]).toBe('sample_received_at,transport_quality,T_SUCTION,P_EVAP,T_SAT,SH,VALVE_CMD,STATE,DEFROST_REQUEST,FAULT_REQUEST,SENSOR_VALID,ALARM_ACTIVE,SMV_POS,SMV_ENABLED,SMV_CONFIG_ERROR,PHYSICAL_SENSOR_VALID,SIMULATION_MODE,APP_VERSION');
       expect(csv).toContain('"3","3","-5","","40"');
       expect(csv).toContain('"NORMAL","false","false","true","false"');
     });

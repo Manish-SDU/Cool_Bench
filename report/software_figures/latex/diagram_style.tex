@@ -1,0 +1,29 @@
+% Default: black and white. Set \diagramcolortrue before \CBApplyStyle for colour.
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\definecolor{cbblue}{HTML}{245B7A}
+\definecolor{cbteal}{HTML}{08756E}
+\definecolor{cbamber}{HTML}{905500}
+\newif\ifdiagramcolor
+\diagramcolorfalse
+\newcommand{\CBApplyStyle}{%
+  \ifdiagramcolor
+    \colorlet{cbmain}{cbblue}
+    \colorlet{cbprocess}{cbteal}
+    \colorlet{cbpending}{cbamber}
+  \else
+    \colorlet{cbmain}{black}
+    \colorlet{cbprocess}{black}
+    \colorlet{cbpending}{black}
+  \fi
+  \tikzset{
+    cb box/.style={draw=cbmain, rounded corners=2pt, line width=0.7pt,
+      fill=white, align=center, font=\small, inner sep=4pt, minimum height=13mm},
+    cb process/.style={cb box, draw=cbprocess},
+    cb pending/.style={cb box, draw=cbpending, dashed},
+    cb arrow/.style={-{Stealth[length=2mm]}, draw=cbmain, line width=0.7pt},
+    cb pending arrow/.style={cb arrow, draw=cbpending, dashed},
+    cb label/.style={font=\scriptsize, align=center, fill=white, inner sep=1pt},
+    cb note/.style={font=\scriptsize, align=left},
+  }%
+}

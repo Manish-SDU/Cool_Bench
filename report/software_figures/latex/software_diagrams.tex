@@ -1,0 +1,26 @@
+\documentclass[a4paper,11pt]{article}
+\usepackage{graphicx}
+\setlength{\textwidth}{170mm}
+\setlength{\oddsidemargin}{-5mm}
+\input{diagram_style.tex}
+% Change to \diagramcolortrue for colour. Solid/dashed meanings stay the same.
+\diagramcolorfalse
+\CBApplyStyle
+\begin{document}
+\section*{COOL-BENCH software diagrams}
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{01_system_architecture.tex}}
+  \caption{Software boundary and data flows. The controller path remains unverified.}
+\end{figure}
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{02_reference_crosscheck.tex}}
+  \caption{Independent superheat reference check.}
+\end{figure}
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{03_validation_workflows.tex}}
+  \caption{Three guided validation workflows.}
+\end{figure}
+\end{document}

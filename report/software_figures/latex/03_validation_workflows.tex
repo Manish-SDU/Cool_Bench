@@ -1,13 +1,13 @@
 % Requires diagram_style.tex and \CBApplyStyle in the preamble.
 \begin{tikzpicture}[x=1mm,y=1mm]
   \node[cb box, text width=30mm] (baseline) at (16,30)
-    {\textbf{Common baseline}\\Stable normal\\readings; fresh\\telemetry};
+    {\textbf{Common baseline}\\Stable normal\\readings and fresh\\telemetry};
   \node[cb box, text width=65mm] (t1) at (87,51)
     {\textbf{T01: Normal superheat}\\Check calculations and normal bands};
   \node[cb box, text width=65mm] (t2) at (87,30)
-    {\textbf{T02: High-superheat response}\\Increase suction\\temperature; check response};
+    {\textbf{T02: High-superheat response}\\Increase suction temperature\\and check response};
   \node[cb box, text width=65mm] (t3) at (87,9)
-    {\textbf{T03: Defrost sequence}\\One request; observe defrost and recovery};
+    {\textbf{T03: Defrost sequence}\\One request. Observe defrost and recovery};
   \node[cb process, text width=31mm] (result) at (157,30)
     {\textbf{Run evidence}\\PASS / FAIL / ERROR\\ABORTED, with reasons};
   \draw[cb arrow] (baseline.east) -- ++(5,0) |- (t1.west);
@@ -17,5 +17,8 @@
   \draw[cb arrow] (t2.east) -- (result.west);
   \draw[cb arrow] (t3.east) -| ($(result.west)+(-5,0)$) -- (result.west);
   \node[cb note,anchor=west] at (0,-5)
-    {Missing or stale required data produces ERROR; a mock PASS is not physical acceptance.};
+    {Missing or stale required data produces ERROR. Mock PASS is not physical acceptance.};
+  \node[cb note,anchor=west] at (0,-11)
+    {\ifdiagramcolor Key: blue = retained run evidence. White = scenario or precondition.
+     \else The run evidence box identifies the recorded result. \fi};
 \end{tikzpicture}

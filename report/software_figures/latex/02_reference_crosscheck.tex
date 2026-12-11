@@ -7,7 +7,7 @@
   \node[cb process, text width=32mm] (expected) at (107,34)
     {\textbf{Expected values}\\$T_{\mathrm{sat,ref}}$ and $SH_{\mathrm{ref}}$};
   \node[cb box, text width=29mm] (compare) at (154,34)
-    {\textbf{Compare}\\Check reports; do not overwrite};
+    {\textbf{Compare}\\Check reports\\without overwriting};
   \draw[cb arrow] (pressure) -- (reference);
   \draw[cb arrow] (reference) -- (expected);
   \draw[cb arrow] (expected) -- (compare);
@@ -19,4 +19,7 @@
      $-10\,^\circ$C saturation and $6$ K superheat.};
   \node[cb note,anchor=west] at (0,1)
     {Draft R513A reference and tolerance require engineering approval before live acceptance.};
+  \node[cb note,anchor=west] at (0,-6)
+    {\ifdiagramcolor Key: blue = independent PC calculation. White = input or comparison.
+     \else Reference lookup and expected values form the independent PC calculation. \fi};
 \end{tikzpicture}

@@ -1,25 +1,32 @@
 % Default: black and white. Set \diagramcolortrue before \CBApplyStyle for colour.
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc}
-\definecolor{cbblue}{HTML}{245B7A}
-\definecolor{cbpendingcolor}{HTML}{914D32}
+\definecolor{cbblue}{HTML}{124F88}
+\definecolor{cbamber}{HTML}{FFCC66}
+\definecolor{cbamberline}{HTML}{8A4900}
 \newif\ifdiagramcolor
 \diagramcolorfalse
 \newcommand{\CBApplyStyle}{%
   \ifdiagramcolor
     \colorlet{cbmain}{black}
     \colorlet{cbprocess}{cbblue}
-    \colorlet{cbpending}{cbpendingcolor}
+    \colorlet{cbprocessfill}{cbblue}
+    \colorlet{cbprocesstext}{white}
+    \colorlet{cbpending}{cbamberline}
+    \colorlet{cbpendingfill}{cbamber}
   \else
     \colorlet{cbmain}{black}
     \colorlet{cbprocess}{black}
     \colorlet{cbpending}{black}
+    \colorlet{cbprocessfill}{white}
+    \colorlet{cbprocesstext}{black}
+    \colorlet{cbpendingfill}{white}
   \fi
   \tikzset{
     cb box/.style={draw=cbmain, rounded corners=2pt, line width=0.7pt,
       fill=white, align=center, font=\small, inner sep=4pt, minimum height=13mm},
-    cb process/.style={cb box, draw=cbprocess},
-    cb pending/.style={cb box, draw=cbpending, dashed},
+    cb process/.style={cb box, draw=cbprocess, fill=cbprocessfill, text=cbprocesstext},
+    cb pending/.style={cb box, draw=cbpending, fill=cbpendingfill, dashed},
     cb arrow/.style={-{Stealth[length=2mm]}, draw=cbmain, line width=0.7pt},
     cb pending arrow/.style={cb arrow, draw=cbpending, dashed},
     cb label/.style={font=\scriptsize, align=center, fill=white, inner sep=1pt},

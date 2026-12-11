@@ -3,24 +3,24 @@
 \setlength{\textwidth}{170mm}
 \setlength{\oddsidemargin}{-5mm}
 \input{diagram_style.tex}
-% Change to \diagramcolortrue for colour. Solid/dashed meanings stay the same.
-\diagramcolorfalse
+% Change to \diagramcolorfalse for monochrome. Solid/dashed meanings stay the same.
+\diagramcolortrue
 \CBApplyStyle
 \begin{document}
 \section*{COOL-BENCH software diagrams}
 \begin{figure}[htbp]
   \centering
   \resizebox{\linewidth}{!}{\input{01_system_architecture.tex}}
-  \caption{Software boundary and data flows. The controller path remains unverified.}
+  \caption{Software boundary and data flows. \ifdiagramcolor Blue highlights the workflow; dashed brown identifies\else Dashed lines identify\fi{} the external or unverified controller path.}
 \end{figure}
 \begin{figure}[htbp]
   \centering
   \resizebox{\linewidth}{!}{\input{02_reference_crosscheck.tex}}
-  \caption{Independent superheat reference check.}
+  \caption{Independent superheat reference check.\ifdiagramcolor{} Blue highlights the independent calculation.\fi}
 \end{figure}
 \begin{figure}[htbp]
   \centering
   \resizebox{\linewidth}{!}{\input{03_validation_workflows.tex}}
-  \caption{Three guided validation workflows.}
+  \caption{Three guided validation workflows.\ifdiagramcolor{} Blue highlights the recorded evidence.\fi}
 \end{figure}
 \end{document}

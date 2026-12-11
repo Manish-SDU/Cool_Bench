@@ -1,6 +1,6 @@
 COOL-BENCH EDITABLE DIAGRAMS
 
-Word: the figures in COOL_BENCH_Software_Report_Draft.docx are grouped
+Word: the figures in COOL_BENCH_Software_Report_Indexed.docx are grouped
 Word drawing objects, not flattened images. Click a figure to select the
 group, click a box to select it, then click its text to edit the label.
 Save a copy before making changes.
@@ -18,8 +18,9 @@ in the preamble, call \CBApplyStyle, then include the figure, for example:
   \noindent\resizebox{\linewidth}{!}{\input{latex/01_system_architecture.tex}}
 
 Here latex is a folder beside the main document; adjust paths to suit.
-Default is black and white.
-Set \diagramcolortrue before \CBApplyStyle for colour; dashed outlines and
-lines still identify the external or unverified integration path in either
-version. The draft values and unverified integration status require team
-review before submission.
+The example uses restrained colour: blue highlights the workflow, independent
+calculation or run evidence; dashed brown marks the external or unverified
+controller path. These labels and dashed lines remain meaningful in grayscale.
+The style file defaults to black and white. Set \diagramcolortrue before
+\CBApplyStyle for colour, or use \diagramcolorfalse in the example for
+monochrome. Draft values and integration status require team review.

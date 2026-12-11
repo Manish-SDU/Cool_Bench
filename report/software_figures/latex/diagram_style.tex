@@ -2,15 +2,14 @@
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc}
 \definecolor{cbblue}{HTML}{245B7A}
-\definecolor{cbteal}{HTML}{08756E}
-\definecolor{cbamber}{HTML}{905500}
+\definecolor{cbpendingcolor}{HTML}{914D32}
 \newif\ifdiagramcolor
 \diagramcolorfalse
 \newcommand{\CBApplyStyle}{%
   \ifdiagramcolor
-    \colorlet{cbmain}{cbblue}
-    \colorlet{cbprocess}{cbteal}
-    \colorlet{cbpending}{cbamber}
+    \colorlet{cbmain}{black}
+    \colorlet{cbprocess}{cbblue}
+    \colorlet{cbpending}{cbpendingcolor}
   \else
     \colorlet{cbmain}{black}
     \colorlet{cbprocess}{black}

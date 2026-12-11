@@ -2,13 +2,13 @@
 \begin{tikzpicture}[x=1mm,y=1mm]
   \node[cb box, text width=30mm] (baseline) at (16,30)
     {\textbf{Common baseline}\\Stable normal\\readings; fresh\\telemetry};
-  \node[cb process, text width=65mm] (t1) at (87,51)
+  \node[cb box, text width=65mm] (t1) at (87,51)
     {\textbf{T01: Normal superheat}\\Check calculations and normal bands};
-  \node[cb process, text width=65mm] (t2) at (87,30)
-    {\textbf{T02: High-superheat response}\\Increase suction temperature; check response};
-  \node[cb process, text width=65mm] (t3) at (87,9)
+  \node[cb box, text width=65mm] (t2) at (87,30)
+    {\textbf{T02: High-superheat response}\\Increase suction\\temperature; check response};
+  \node[cb box, text width=65mm] (t3) at (87,9)
     {\textbf{T03: Defrost sequence}\\One request; observe defrost and recovery};
-  \node[cb box, text width=31mm] (result) at (157,30)
+  \node[cb process, text width=31mm] (result) at (157,30)
     {\textbf{Run evidence}\\PASS / FAIL / ERROR\\ABORTED, with reasons};
   \draw[cb arrow] (baseline.east) -- ++(5,0) |- (t1.west);
   \draw[cb arrow] (baseline.east) -- (t2.west);

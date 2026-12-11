@@ -38,6 +38,9 @@ Live and running evidence cannot be deleted. Run data is stored in SQLite at `da
 
 A mock PASS demonstrates the workflow only; it does not validate the controller.
 
+For JP's simulator input settings, rebuild procedure and outstanding runtime
+editing question, see [simulator guidance](adapter/README_MARKS.md#jps-simulator-inputs-11-december).
+
 ## Bench case
 
 The draft bench case models a DX (direct expansion) cold room for chilled food

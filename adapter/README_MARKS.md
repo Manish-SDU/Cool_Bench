@@ -13,6 +13,40 @@ The controller is a Danfoss AS-CX06 Pro+ running project
 simulator; the exact deployed application version and build ID still need
 confirmation.
 
+## JP's simulator inputs (11 December)
+
+For simulator testing, JP identified these inputs:
+
+| Input | Value or purpose |
+| --- | --- |
+| `CB_SIM_MODE` | `TRUE` to use simulation inputs |
+| `CB_SIM_SUCTION_TEMP` | `-4.0` °C for the baseline or `+1.0` °C for the high-SH challenge |
+| `CB_SIM_EVAP_PRESSURE` | `2.25` bar(a) |
+| `CB_SIM_DEFROST` | `TRUE` to request defrost |
+| `CB_SIM_FAULT` | `TRUE` to simulate a sensor fault |
+
+JP says to keep simulator `S01` OFF when rebuilding and downloading the
+application, then turn it ON again afterwards. `CB_STATE` and `CB_GO_*` are
+outputs of the PLC logic: observe them, but do not change them to force a
+state. The PC adapter remains read-only and does not write these inputs.
+
+JP would ideally like the inputs changed while the controller is running,
+without rebuilding or downloading. Marks reported that changing them in Watch
+did not work, so the correct runtime method remains unverified. Ask JP for the
+exact procedure and whether defrost and fault inputs need a pulse, release or
+reset; do not assume that changing a global initial value changes a running PLC.
+
+Once the input method is confirmed, compare simultaneous PLC and adapter
+readings for the baseline, the +1 °C challenge, defrost and the sensor fault.
+Record the application build, inputs, state transitions, request, alarm,
+sensor-validity flags, temperatures, pressure, saturation and superheat, with
+timestamps and any unavailable fields. The earlier team-reported baseline
+snapshot had sensor-valid FALSE; it is not an accepted run. Confirm how
+simulation mode affects both validity flags and whether the simulated fault is
+represented by the separately required `FAULT_REQUEST` signal; do not infer one
+signal from another. A missing or invalid required sensor is a data-quality
+ERROR in the current workflow, not evidence that the controller passed.
+
 ## What you need to do
 
 1. **Pick one read path** that actually works with our controller: Modbus or MQTT

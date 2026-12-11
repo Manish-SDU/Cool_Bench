@@ -11,16 +11,22 @@
 \begin{figure}[htbp]
   \centering
   \resizebox{\linewidth}{!}{\input{01_system_architecture.tex}}
-  \caption{Software boundary and data flows. \ifdiagramcolor Blue identifies the workflow. Amber and dashed lines identify\else Dashed lines identify\fi{} the external or unverified controller path.}
+  \caption{Component and data-flow diagram: software boundary. \ifdiagramcolor Blue identifies the workflow. Amber and dashed lines identify\else Dashed lines identify\fi{} the external or unverified controller path.}
 \end{figure}
+\setcounter{figure}{2}
 \begin{figure}[htbp]
   \centering
   \resizebox{\linewidth}{!}{\input{02_reference_crosscheck.tex}}
-  \caption{Independent superheat reference check.\ifdiagramcolor{} Blue identifies the independent calculation.\fi}
+  \caption{Calculation data-flow diagram: independent superheat reference check.\ifdiagramcolor{} Blue identifies the independent calculation.\fi}
+\end{figure}
+\begin{figure}[htbp]
+  \centering
+  \resizebox{\linewidth}{!}{\input{04_test_run_sequence.tex}}
+  \caption{UML sequence diagram: mock test run and evidence storage.}
 \end{figure}
 \begin{figure}[htbp]
   \centering
   \resizebox{\linewidth}{!}{\input{03_validation_workflows.tex}}
-  \caption{Three guided validation workflows.\ifdiagramcolor{} Blue identifies the recorded evidence.\fi}
+  \caption{Validation workflow diagram: three guided scenarios.\ifdiagramcolor{} Blue identifies the recorded evidence.\fi}
 \end{figure}
 \end{document}

@@ -18,6 +18,10 @@ in the preamble, call \CBApplyStyle, then include the figure, for example:
   \noindent\resizebox{\linewidth}{!}{\input{latex/01_system_architecture.tex}}
 
 Here latex is a folder beside the main document; adjust paths to suit.
+The sequence diagram uses an actor, browser window, check sheet, server and
+database symbols for the participants. Solid arrows show actions and dashed
+arrows show responses. Samples and checkpoints repeat during a run.
+
 The example uses strong blue to highlight the workflow, independent
 calculation or run evidence. Amber with dashed outlines marks the external
 or unverified controller path. Each figure includes a key. The dashed lines

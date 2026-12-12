@@ -302,7 +302,17 @@ def main() -> None:
         except Exception as exc:  # any read failure must be visible, never a silent old value
             print(f"Read failed: {exc}")
             sample = normalize(None, "DISCONNECTED")
-        print(f"[{sample['transport_quality']}] T_SUCTION={sample['T_SUCTION']} STATE={sample['STATE']}")
+        print(f"[{sample['transport_quality']}] "
+            f"STATE={sample['STATE']} "
+            f"T_SUCTION={sample['T_SUCTION']} "
+            f"P_EVAP={sample['P_EVAP']} "
+            f"T_SAT={sample['T_SAT']} "
+            f"SH={sample['SH']} "
+            f"VALVE={sample['VALVE_CMD']} "
+            f"DEFROST={sample['DEFROST_REQUEST']} "
+            f"ALARM={sample['ALARM_ACTIVE']}\n "
+            f"SENSOR_OK={sample['SENSOR_VALID']}"
+            )
         try:
             publish(sample, args.service)
         except OSError as exc:

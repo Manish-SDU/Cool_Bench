@@ -41,7 +41,8 @@ A mock PASS demonstrates the workflow only; it does not validate the controller.
 JP has supplied a V1.0 acceptance baseline for the two-potentiometer setup.
 It is recorded in [the report appendix](report/acceptance_criteria_v1.md).
 The app still uses the older draft mock criteria and does not yet implement
-V1.0. Clarify the undefined tolerances and reference table before acceptance.
+V1.0. JP has clarified tolerances, freshness and recovery. Obtain Markel's
+reference table and verify the controller signal mapping before acceptance.
 
 For JP's simulator input settings, rebuild procedure and the reported runtime
 editing progress, see [simulator guidance](adapter/README_MARKS.md#jps-simulator-inputs-11-december).

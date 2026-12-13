@@ -48,14 +48,74 @@ configuration. Further criteria for any expansion will be introduced separately.
 - Valid data that does not satisfy the acceptance criteria must produce FAIL.
 - PASS should only be given when all mandatory checks are satisfied.
 
-## Implementation clarification needed
+## JP's subsequent clarifications
 
-The supplied baseline does not define numerical tolerances for values described
-as approximate, a stale-data time limit, the approved pressure-to-saturation
-reference table, or what must be checked during the five-second recovery
-observation. Confirm these with JP before turning them into mandatory verdict
-thresholds. Also confirm the timing origin for the defrost entry deadline and
-which signals must remain available during defrost.
+These clarifications supplement the V1.0 criteria above.
+
+### Input tolerances
+
+- Normal suction temperature: -4 °C ± 0.5 °C.
+- High-superheat suction temperature: +1 °C ± 0.5 °C.
+- Evaporating pressure: 2.25 ± 0.05 bar(a).
+- Maximum pressure variation during T02: 0.05 bar.
+- Superheat calculation accuracy: ±1 K against the independent reference.
+
+### Valve command
+
+- Normal proportional regulation: valve command = 10 × (SH − 6), limited to
+  0–100%.
+- Valve command tolerance: ±2 percentage points against the calculated command.
+- During DEFROST and FAULT: 0% ± 0.5 percentage points.
+- The expected 48–50% opening during T02 is a nominal reference, not a fixed
+  acceptance range. Calculate the expected opening using the actual superheat.
+
+### Independent reference
+
+- Use Markel's R513A pressure-temperature reference table with absolute pressure.
+- Linearly interpolate between table values to calculate saturation temperature.
+- SH_reference = T_suction − T_sat_reference.
+- JP will forward the reference PDF. The table values are not yet included here.
+
+### Communication and data freshness
+
+- Polling interval: 250 ms.
+- Stale-data limit: 1000 ms.
+- Communication loss, invalid data or a heartbeat that stops updating for more
+  than 1000 ms must produce ERROR.
+- Heartbeat counter rollover must not be treated as a communication failure.
+
+### T01 stability
+
+During the 3-second observation period:
+
+- Superheat variation: maximum 0.5 K peak-to-peak.
+- Valve command variation: maximum 3 percentage points peak-to-peak.
+- State remains NORMAL, sensors remain valid and no alarm is active.
+
+### Recovery after defrost
+
+For 5 continuous seconds after returning to NORMAL, verify:
+
+- State = 1, DEFROST = FALSE, ALARM = FALSE, FAULT = FALSE and SENSOR_OK = TRUE.
+- Valve command follows the normal superheat regulation.
+- Communication and heartbeat remain valid.
+
+The valve does not necessarily need to return to its previous opening because
+its expected opening depends on the current superheat.
+
+### Fault recovery
+
+- Removing the sensor fault alone must not return the controller to NORMAL.
+- A manual reset must be performed.
+- After reset, verify NORMAL operation, valid sensors, no alarm and correct
+  valve regulation.
+
+## Remaining implementation details
+
+Obtain Markel's reference PDF and its table values before using them for
+acceptance. Confirm the defrost entry timing origin, which signals remain
+available during defrost, and the fault/reset signal mapping and test timing.
+Do not silently substitute the candidate mock table for the approved reference.
 
 The app's existing mock criteria are a previous draft, not this V1.0 baseline.
 In particular, they use a 20–80% normal valve band, a 5 K minimum T02

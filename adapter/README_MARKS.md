@@ -30,13 +30,14 @@ application, then turn it ON again afterwards. `CB_STATE` and `CB_GO_*` are
 outputs of the PLC logic: observe them, but do not change them to force a
 state. The PC adapter remains read-only and does not write these inputs.
 
-JP would ideally like the inputs changed while the controller is running,
-without rebuilding or downloading. Marks reported that changing them in Watch
-did not work, so the correct runtime method remains unverified. Ask JP for the
-exact procedure and whether defrost and fault inputs need a pulse, release or
-reset; do not assume that changing a global initial value changes a running PLC.
+On 12 December Marks reported that simulator values can be changed while it is
+running and that the adapter detects live changes. He could not check every
+change because the simulator was stuck in a fault state with high pressure.
+Defrost could not be activated or verified. The exact runtime editing procedure
+and defrost and fault pulse, release or reset semantics still need to be recorded.
+Do not assume that changing a global initial value changes a running PLC.
 
-Once the input method is confirmed, compare simultaneous PLC and adapter
+Compare simultaneous PLC and adapter
 readings for the baseline, the +1 °C challenge, defrost and the sensor fault.
 Record the application build, inputs, state transitions, request, alarm,
 sensor-validity flags, temperatures, pressure, saturation and superheat, with
@@ -46,6 +47,19 @@ simulation mode affects both validity flags and whether the simulated fault is
 represented by the separately required `FAULT_REQUEST` signal; do not infer one
 signal from another. A missing or invalid required sensor is a data-quality
 ERROR in the current workflow, not evidence that the controller passed.
+
+Marks's `5513c29` adds console readings to his adapter branch. The main branch
+also displays the published sample values, but its real-controller publisher
+remains blocked: Marks's branch infers the distinct `FAULT_REQUEST` from
+`STATE == FAULT`, and other mappings still require confirmation. Use
+`--mapped-blocks --repeat` for read-only candidate diagnostics. It does not
+publish to the app. A disconnected log reports no readings rather than showing
+the contract's placeholder state as a real controller value.
+
+To unblock T03, record the simulator input pressure and its raw and decoded
+registers alongside the PLC pressure, alarm and state, then ask JP to identify
+why the high-pressure fault remains active and how to clear it. Confirm the
+defrost request and reported state independently before changing validation.
 
 ## What you need to do
 

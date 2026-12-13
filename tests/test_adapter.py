@@ -81,6 +81,34 @@ class PoweredOnDefrostAdapterTests(unittest.TestCase):
         with self.assertRaisesRegex(NotImplementedError, "Live mapping is incomplete"):
             read_controller("192.0.2.1", 502)
 
+    def test_publisher_reports_quality_and_readings(self):
+        raw = {"state": 1, "t_suction": -4.0, "p_evap": 2.25, "t_sat": -10.0,
+               "sh": 6.0, "valve": 40, "defrost": False, "alarm": False,
+               "sensor_ok": True}
+        with patch("sys.argv", ["marks_adapter.py"]), \
+                patch("adapter.marks_adapter.read_controller", return_value=raw), \
+                patch("adapter.marks_adapter.publish"), \
+                patch("adapter.marks_adapter.time.sleep", side_effect=KeyboardInterrupt), \
+                patch("sys.stdout", new_callable=io.StringIO) as output:
+            with self.assertRaises(KeyboardInterrupt):
+                main()
+        line = output.getvalue()
+        for expected in ("[LIVE_VALID]", "STATE=NORMAL", "T_SUCTION=-4.0", "P_EVAP=2.25",
+                         "T_SAT=-10.0", "SH=6.0", "VALVE_CMD=40", "DEFROST_REQUEST=False",
+                         "ALARM_ACTIVE=False", "SENSOR_VALID=True"):
+            self.assertIn(expected, line)
+
+    def test_disconnected_log_does_not_present_placeholder_as_state(self):
+        with patch("sys.argv", ["marks_adapter.py"]), \
+                patch("adapter.marks_adapter.read_controller", side_effect=OSError("offline")), \
+                patch("adapter.marks_adapter.publish"), \
+                patch("adapter.marks_adapter.time.sleep", side_effect=KeyboardInterrupt), \
+                patch("sys.stdout", new_callable=io.StringIO) as output:
+            with self.assertRaises(KeyboardInterrupt):
+                main()
+        self.assertIn("[DISCONNECTED] No controller readings available.", output.getvalue())
+        self.assertNotIn("STATE=INIT", output.getvalue())
+
 
 class RegisterReadTests(unittest.TestCase):
     def client(self, registers):

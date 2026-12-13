@@ -330,6 +330,17 @@ def main() -> None:
         except Exception as exc:  # any read failure must be visible, never a silent old value
             print(f"Read failed: {exc}")
             sample = normalize(None, "DISCONNECTED")
+        if sample["transport_quality"] == "DISCONNECTED":
+            print("[DISCONNECTED] No controller readings available.", flush=True)
+        else:
+            print(
+                f"[{sample['transport_quality']}] STATE={sample['STATE']} "
+                f"T_SUCTION={sample['T_SUCTION']} P_EVAP={sample['P_EVAP']} "
+                f"T_SAT={sample['T_SAT']} SH={sample['SH']} "
+                f"VALVE_CMD={sample['VALVE_CMD']} DEFROST_REQUEST={sample['DEFROST_REQUEST']} "
+                f"ALARM_ACTIVE={sample['ALARM_ACTIVE']} SENSOR_VALID={sample['SENSOR_VALID']}",
+                flush=True,
+            )
         try:
             publish(sample, args.service)
         except HTTPError as exc:

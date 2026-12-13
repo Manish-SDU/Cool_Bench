@@ -38,8 +38,8 @@ Live and running evidence cannot be deleted. Run data is stored in SQLite at `da
 
 A mock PASS demonstrates the workflow only; it does not validate the controller.
 
-For JP's simulator input settings, rebuild procedure and outstanding runtime
-editing question, see [simulator guidance](adapter/README_MARKS.md#jps-simulator-inputs-11-december).
+For JP's simulator input settings, rebuild procedure and the reported runtime
+editing progress, see [simulator guidance](adapter/README_MARKS.md#jps-simulator-inputs-11-december).
 
 ## Bench case
 
@@ -130,7 +130,12 @@ Still open before live mode:
 
 - The app already runs T01/T02/T03 procedures, evaluates telemetry into
   PASS/FAIL/ERROR results, and stores run evidence in SQLite with JSON/CSV
-  export. Marks's adapter work through commit `5331626` (8 December) is merged;
+  export. On 12 December Marks reported that simulator values can be changed
+  at runtime and that the adapter detects live changes. He could not check all
+  changes because the simulator remained in a fault state with high pressure,
+  preventing a defrost test. This is team-reported simulator progress, not
+  verification of the full mapping or physical controller.
+  Marks's adapter work through commit `5331626` (8 December) is merged;
   JP's newer register layout is available as read-only `--mapped-blocks`
   diagnostics, not live publishing. Marks
   reported that JP's PLC program from Google Drive runs in

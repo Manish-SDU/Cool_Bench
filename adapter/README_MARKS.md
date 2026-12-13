@@ -64,6 +64,41 @@ defrost request, state transitions and recovery, and record timestamps and
 signal availability. Confirm the distinct fault input and its mapping before
 changing validation or enabling the main-branch live publisher.
 
+## Marks's simulator snapshots (13 December)
+
+Marks reported the following decoded adapter snapshots for application version
+`7.8.0.0`. These are team-reported simulator observations, not a physical
+acceptance run or proof that every signal was continuously available.
+
+| Reported phase | State | `defrost` | Other decoded values |
+| --- | --- | --- | --- |
+| Normal | 1 | false | `t_suction` -4.0, `p_evap` 2.25, `t_sat` -9.84464168548584, `sh` 5.84464168548584, `valve` 0.0 |
+| Defrost | 2 | true | The same temperature, pressure, saturation, superheat and valve values |
+| After automatic return | 1 | false | The same temperature, pressure, saturation, superheat and valve values |
+
+All three snapshots report `alarm=false`, `fault=false`, `sensor_ok=true`,
+`smv_pos=0.0`, `smv_enabled=true`, `smv_config_error=false`,
+`physical_sensor_valid=false` and `simulation_mode=true`. Marks said that a
+defrost request remains true after return to NORMAL until reset, although the
+returned snapshot shows `defrost=false`. Ask which PLC and Modbus variables
+these represent and whether one is a request and the other is a state or
+active flag. JP's V1.0 recovery criteria require `DEFROST=false`; confirm the
+intended signal and reset semantics before changing T03.
+
+Marks also says the adapter reads fault status rather than requests. The current
+app contract requires a separate `FAULT_REQUEST`, and JP's fault-recovery test
+requires evidence of fault removal and manual reset. Confirm the actual
+signal(s), register addresses and semantics with JP rather than substituting
+fault state for a fault request.
+
+Marks reported testing `python adapter/marks_adapter.py` and `--blocks` on the
+merged version. However, the current main branch's `read_controller()` is
+deliberately blocked, and its `--blocks` output uses a different diagnostic
+format. Ask for the exact commit, command, full output and register map so the
+tested code can be reconciled with main. Obtain timed traces and heartbeat
+values to check defrost duration, recovery and freshness. Confirm pressure
+basis and the meaning of the physical sensor validity flag in simulation.
+
 ## What you need to do
 
 1. **Pick one read path** that actually works with our controller: Modbus or MQTT

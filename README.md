@@ -63,8 +63,10 @@ these draft checks as the approved V1.0 limits.
 
 Marks reported that JP identified an inactive `sim_sensor_valid` input as the
 cause of a simulator fault. After enabling it, Marks reported that JP's
-requested simulator tests worked and his adapter read the changes. The test
-details and field-by-field comparison still need to be shared.
+requested simulator tests worked and shared decoded NORMAL, DEFROST and
+returned-to-NORMAL snapshots. The defrost request/reset semantics and the
+tested adapter version still need clarification. See the
+[simulator snapshots and questions](adapter/README_MARKS.md#markss-simulator-snapshots-13-december).
 
 Before using live acceptance:
 

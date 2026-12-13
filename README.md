@@ -131,16 +131,18 @@ Still open before live mode:
 - The app already runs T01/T02/T03 procedures, evaluates telemetry into
   PASS/FAIL/ERROR results, and stores run evidence in SQLite with JSON/CSV
   export. On 12 December Marks reported that simulator values can be changed
-  at runtime and that the adapter detects live changes. He could not check all
-  changes because the simulator remained in a fault state with high pressure,
-  preventing a defrost test. This is team-reported simulator progress, not
-  verification of the full mapping or physical controller.
+  at runtime and that the adapter detects live changes. On 13 December he
+  reported that JP identified an inactive `sim_sensor_valid` as the reason
+  for the simulator fault. After enabling it, Marks reported completing JP's
+  requested tests and reading the changes successfully with his adapter.
+  The specific cases, values, signal semantics and evidence still need to be
+  shared. This is reported simulator progress, not proof of end-to-end app
+  integration or physical controller acceptance.
   Marks's adapter work through commit `5331626` (8 December) is merged;
   JP's newer register layout is available as read-only `--mapped-blocks`
   diagnostics, not live publishing. Marks
-  reported that JP's PLC program from Google Drive runs in
-  the Alsmart simulator and that he is checking whether all outputs are
-  correct. Treat that simulator result as reported, not yet independently
+  reported that JP's PLC program from Google Drive runs in the Alsmart
+  simulator. Treat his simulator results as reported, not yet independently
   verified here; the next evidence needed is a field-by-field comparison of
   decoded adapter values with the PLC/Alsmart values, including units and flags.
   The included fake controller uses the older layout, not JP's mapped blocks.

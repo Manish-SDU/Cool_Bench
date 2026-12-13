@@ -31,11 +31,13 @@ outputs of the PLC logic: observe them, but do not change them to force a
 state. The PC adapter remains read-only and does not write these inputs.
 
 On 12 December Marks reported that simulator values can be changed while it is
-running and that the adapter detects live changes. He could not check every
-change because the simulator was stuck in a fault state with high pressure.
-Defrost could not be activated or verified. The exact runtime editing procedure
-and defrost and fault pulse, release or reset semantics still need to be recorded.
-Do not assume that changing a global initial value changes a running PLC.
+running and that the adapter detects live changes, but a fault prevented
+complete checks. On 13 December he reported that JP found `sim_sensor_valid`
+was off and kept Alsmart in fault. After turning it on, Marks reported that
+JP's requested tests worked and the adapter read them successfully. The
+specific tests, values, runtime procedure and signal semantics still need to
+be recorded. Do not assume that changing a global initial value changes a
+running PLC.
 
 Compare simultaneous PLC and adapter
 readings for the baseline, the +1 °C challenge, defrost and the sensor fault.
@@ -56,10 +58,11 @@ remains blocked: Marks's branch infers the distinct `FAULT_REQUEST` from
 publish to the app. A disconnected log reports no readings rather than showing
 the contract's placeholder state as a real controller value.
 
-To unblock T03, record the simulator input pressure and its raw and decoded
-registers alongside the PLC pressure, alarm and state, then ask JP to identify
-why the high-pressure fault remains active and how to clear it. Confirm the
-defrost request and reported state independently before changing validation.
+Ask Marks for the test cases, simultaneous Alsmart and adapter readings, and
+the application build. In particular, confirm whether the tests included
+defrost request, state transitions and recovery, and record timestamps and
+signal availability. Confirm the distinct fault input and its mapping before
+changing validation or enabling the main-branch live publisher.
 
 ## What you need to do
 
@@ -118,8 +121,9 @@ integer, signedness, scaling or word order.
 
 Commit `5331626` on `origin/marks-adapter` corrects readings based on JP's
 comments. Its register decoding is merged as `--mapped-blocks` diagnostics.
-Marks reports JP's PLC program works in the Alsmart simulator, but the mapping
-has not been independently verified here; `read_controller()` remains blocked.
+Marks reports successful simulator tests after enabling `sim_sensor_valid`.
+The detailed mapping and test evidence have not been independently verified
+here; `read_controller()` remains blocked.
 
 | Field | Addresses and decoding in the branch | Still to verify |
 | --- | --- | --- |

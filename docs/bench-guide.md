@@ -1,90 +1,46 @@
-# Public demo and physical bench
+# Bench quick start
 
-## Anyone can try the app
+1. Install Python 3.11+. [Download](https://github.com/Manish-SDU/Cool_Bench/releases/latest)
+   and extract the Windows ZIP. Repository access is required.
+2. Open `COOL-BENCH.cmd`, choose **1** and keep the window open.
+3. In a second menu, choose **2** once to install adapter dependencies
+   (internet required), then **3** to enter the controller IP.
+4. Select **Live controller**. Compare its readings with Alsmart.
+5. Copy `config\acceptance.example.json` to `config\acceptance.local.json`.
+   Set the verified controller version and genuine setup approval.
+   Reload/reconnect. Preview works before approval; live tests stay locked.
 
-Open **<https://manish-sdu.github.io/Cool_Bench/>**. No installation or GitHub
-account is needed. Use a nickname, choose a test and follow the virtual controls.
+The adapter only reads. Use physical controls for inputs and reset.
+Defaults: unit 255, address offset -1, big word order, bar(a).
+See [adapter commands and mapping](../adapter/README_MARKS.md) before changing them.
+Stop each terminal with `Ctrl+C`. Do not expose port 8765 to the internet.
 
-This is **mock practice only**: it cannot contact Alsmart, approve hardware or
-collect real acceptance evidence. The notebook belongs to that browser/profile
-on that device, not to a shared team database. Export JSON/CSV to share results.
-Private/incognito windows may erase data when closed. Browser storage is
-limited; download completed practice runs and delete old mock runs before it
-fills. If storage is blocked/full, the app reports **NOT SAVED** instead of
-pretending the evidence was recorded. Do not enter sensitive information.
+## Who does what
 
-## Physical testers: Windows PC connected to the bench
+- **Marks:** check the running controller version and compare Alsmart,
+  adapter and app readings. Send the version and a matching screenshot.
+- **JP / setup owner:** approve the actual setup and safe test procedure.
+- **Matúš / test team:** run the tests and save the real results.
+- **Manish:** maintain the app and help with app/configuration errors.
 
-1. Install **Python 3.11 or newer** with the Windows Python launcher. Node.js is
-   **not required for the prebuilt package**.
-2. With a GitHub account that has access to the private repository, download
-   `COOL-BENCH-Windows.zip` from the [latest bench release](https://github.com/Manish-SDU/Cool_Bench/releases/latest).
-   Ask Manish for repository access if needed. Extract the **whole ZIP** to a
-   writable local folder; do not run it inside the ZIP or an old bench folder.
-3. Double-click `COOL-BENCH.cmd`, choose **1**, and keep its terminal open.
-   The browser opens <http://127.0.0.1:8765>. First do a mock T01 and confirm
-   that its result appears in the notebook after refreshing the page.
-4. For real readings, open a second `COOL-BENCH.cmd`. Choose **2** once to
-   create an isolated adapter environment and install its requirements
-   (internet required). Reopen the menu, choose **3**, and enter the controller
-   IP address confirmed by Marks. Leave both terminals running. Start the app
-   before the adapter. Stop each with `Ctrl+C`.
-5. Select **Live controller**. Check freshness, heartbeat, version, units,
-   states, alarms, requests and sensor validity with Marks. The adapter only
-   **reads** the controller; inputs/reset remain physical operator actions.
-   Its defaults (unit 255, address offset -1, big word order, bar(a)) must be
-   verified. For non-default mappings/ports use the
-   [adapter CLI guide](../adapter/README_MARKS.md), not guessed settings.
-6. Copy `config\acceptance.example.json` to `config\acceptance.local.json`.
-   Keep Markel's supplied R513A **bar(a)** reference; set the actual verified
-   controller build and obtain genuine setup/hardware approval. Do not invent
-   sign-off to unlock the app. Reload/reconnect after editing. Viewing live
-   readings is possible before approval; starting live tests remains locked.
+## Tests
 
-If running from source instead, install Node.js 22.12+, run `npm ci` and
-`npm run build`, then use the same menu. No administrator rights, PowerShell
-execution-policy changes, public port forwarding or cloud PLC access are needed.
-After the initial download/setup, the local app and adapter do not require
-internet access.
+Start at -4 C and 2.25 bar(a), requests off and valid sensors.
+Follow the app prompts and the [full criteria](acceptance-criteria.md).
 
-## Test-day handoff
-
-- **Marks:** verify the controller build, register mapping, signals, network
-  and adapter readings against the deployed controller.
-- **JP / setup owner:** approve the actual setup and safe operating procedure.
-  Approval of the reference/reset method alone is not hardware sign-off.
-- **Matúš / physical test team:** prepare and perform the four tests using the
-  approved [V1.0 criteria](../report/acceptance_criteria_v1.md), capture real
-  results/development evidence and append them to the report.
-- **Manish:** provide the app/package and help with configuration or app errors.
-
-Start at -4 °C suction and 2.25 bar(a), requests off and valid sensors.
-Follow the app's instructions rather than moving controls early:
-
-| Test | Physical operator action |
+| Test | What to do |
 | --- | --- |
 | T01 | Hold the baseline steady. |
-| T02 | When prompted, raise suction by +1 ± 0.5 °C while keeping pressure steady. |
-| T03 | When prompted, trigger one defrost request; observe entry, 35 ± 2 s duration and recovery. No power-down/T3 sensor-value assertion is required. |
-| F01 | Apply fault, remove its cause and **observe FAULT still latched before reset**. Then physically reset and press **I performed manual reset** in the app. NORMAL, valid sensors, no alarm and current regulation must recover for 5 s. |
+| T02 | Change suction to +1 C, within 0.5 C. Keep pressure steady. |
+| T03 | Trigger defrost once; observe entry, 35 +/- 2 s duration and recovery. |
+| F01 | Apply fault, remove it and observe FAULT still latched. Physically reset, then press **I performed manual reset**. |
 
-Export each real run's **JSON and samples CSV**. Include controller version,
-setup approval, date/operator, relevant physical observations and any deviations
-in the team handoff/report. A reported command is not independent proof of
-physical valve movement. A mock PASS is never a physical PASS.
+Export JSON and samples CSV after each run. Include the version and physical
+observations. Mock results are not physical test results.
 
-## Evidence and troubleshooting
+## Saved results
 
-- Real runs/configuration remain on the bench PC. Back up `data\runs` and
-  `config\acceptance.local.json` securely; stop the app before copying SQLite
-  files. Exported JSON contains the captured criteria, events and readings.
-- Refreshing does not turn an interrupted run into a PASS. Close it through
-  **Close interrupted run** if needed, then repeat the test.
-- `NOT SAVED`: keep the page open, download the backup, fix disk/browser storage
-  and retry saving. Do not present unsaved results as recorded evidence.
-- Port occupied: use the already running app or stop **its own** terminal.
-  Do not terminate unrelated processes or expose the service on `0.0.0.0`.
-- Missing Python/build/dependency: read the terminal error. Use the complete
-  extracted release and menu option 2 for adapter dependencies.
-- Downloads, the public demo and local SQLite notebooks are separate.
-  Neither the website nor another tester's PC automatically receives bench data.
+- Local app: `data\runs\results.sqlite3`. Stop the app before backing up `data\runs`.
+- Online demo: this browser only. Export before clearing browser data.
+- **NOT SAVED:** keep the page open, download JSON, fix storage and retry saving.
+- Port busy: use the existing app or stop its own terminal.

@@ -31,11 +31,11 @@ jobs:
       - name: Package private Windows bench artifact
         shell: bash
         run: |
-          mkdir -p bench-package/docs bench-package/report bench-package/config
+          mkdir -p bench-package/docs bench-package/config
           cp -r dist server adapter bench-package/
           cp bench.py COOL-BENCH.cmd README.md R513A_PT_table.pdf bench-package/
           cp docs/bench-guide.md bench-package/docs/
-          cp report/acceptance_criteria_v1.md bench-package/report/
+          cp docs/acceptance-criteria.md bench-package/docs/
           cp config/acceptance.example.json bench-package/config/
           cd bench-package
           zip -r ../COOL-BENCH-Windows.zip . -x '*/__pycache__/*' '*.pyc'

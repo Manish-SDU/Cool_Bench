@@ -57,7 +57,7 @@ app.innerHTML = `
     </section>
 
     <div id="notice" class="notice" role="status">${hostedDemo ? 'Opening this browser’s practice notebook...' : 'Connecting to the local evidence service...'}</div>
-    ${hostedDemo ? '<p class="notice" role="note"><strong>PUBLIC DEMO — MOCK ONLY.</strong> No controller connection. Your practice notebook stays in this browser, not on a server or shared with the team. Export before clearing browser data. Use a nickname; do not enter sensitive information. Physical testers: <a href="https://github.com/Manish-SDU/Cool_Bench/releases/latest" target="_blank" rel="noopener noreferrer">Windows bench package (team access)</a>.</p>' : ''}
+    ${hostedDemo ? '<div id="demo-notice" class="demo-notice" role="note"><span>Mock only</span><button id="dismiss-demo-notice" class="text-button" type="button" aria-label="Dismiss mock notice">&times;</button></div>' : ''}
     <button id="reconnect" data-guide-target="connection" class="secondary-button" type="button" hidden>${hostedDemo ? 'Retry browser storage' : 'Reconnect service'}</button>
 
     <section id="scenarios" class="section" aria-labelledby="tests-title">
@@ -119,12 +119,12 @@ app.innerHTML = `
       <section class="telemetry panel" data-guide-target="values" aria-labelledby="telemetry-title"><h3 id="telemetry-title">Controller readings</h3><dl id="values"></dl><details><summary>Sample details</summary><dl id="values-details"></dl><p id="sample-time" class="fine-print">Waiting for a sample.</p><p class="fine-print">Valve command and reported SMV position are controller values, not independent physical position measurements.</p></details></section>
     </section>
     <section class="section" id="evidence" data-guide-target="notebook" aria-labelledby="evidence-title">
-      <div class="section-heading"><div><h2 id="evidence-title">Notebook <span id="notebook-count" class="count">0</span></h2><p>${hostedDemo ? 'Practice only. Saved in this browser; export to share or back up.' : 'Live evidence is protected.'}</p></div><div class="notebook-actions"><button id="export-notebook" class="secondary-button" type="button">Export</button><button id="clear-mock" class="text-button" type="button">Clear mock runs</button></div></div>
+      <div class="section-heading"><div><h2 id="evidence-title">Notebook <span id="notebook-count" class="count">0</span></h2><p>${hostedDemo ? 'Saved in this browser.' : 'Live evidence is protected.'}</p></div><div class="notebook-actions"><button id="export-notebook" class="secondary-button" type="button">Export</button><button id="clear-mock" class="text-button" type="button">Clear mock runs</button></div></div>
       <div class="notebook-toolbar"><label class="sr-only" for="history-search">Search notebook</label><input id="history-search" type="search" placeholder="Find a test, operator or run"><label class="sr-only" for="history-source">Filter data source</label><select id="history-source"><option value="ALL">All sources</option><option value="MOCK">Mock only</option>${hostedDemo ? '' : '<option value="LIVE">Live only</option>'}</select><button id="refresh-history" class="text-button" type="button">Refresh</button></div>
       <p id="notebook-status" class="fine-print" role="status"></p>
       <div id="history" class="history panel"><p>No runs yet.</p></div>
     </section>
-    <footer class="site-footer">${hostedDemo ? 'Public mock-only demo. No controller access or shared evidence. Clearing browser data deletes your practice notebook.' : 'Read-only controller connection. Mock results are practice, not live acceptance.'}</footer>
+    <footer class="site-footer">${hostedDemo ? '<a href="https://github.com/Manish-SDU/Cool_Bench/releases/latest" target="_blank" rel="noopener noreferrer">Windows bench download (team access)</a>' : 'Read-only controller connection. Mock results are practice, not live acceptance.'}</footer>
     </div>
   </main>
   <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">A little help.</h2><button id="close-help" class="secondary-button" type="button" autofocus>Done</button></div><p class="dialog-intro">Follow the instruction, then the highlighted control. Optional technical limits are below.</p>${topics.map(t => `<details class="help-topic"><summary>${t.question}</summary><p>${t.answer}</p></details>`).join('')}<details class="help-topic"><summary>Technical test limits (optional)</summary><p id="criteria-summary"></p><div id="config-summary"></div></details></dialog>
@@ -133,6 +133,7 @@ app.innerHTML = `
 
 element('open-help').onclick = () => element<HTMLDialogElement>('help-dialog').showModal();
 element('close-help').onclick = () => element<HTMLDialogElement>('help-dialog').close();
+if (hostedDemo) element('dismiss-demo-notice').onclick = () => { element('demo-notice').hidden = true; };
 const simulationPanel = element<HTMLElement>('simulation-panel');
 const workspace = element<HTMLElement>('workbench').querySelector<HTMLElement>('.workspace')!;
 const openSimulations = element<HTMLButtonElement>('open-simulations');
@@ -575,7 +576,7 @@ function renderGuide(): void {
 }
 
 function renderConfig(): void {
-  element('mode-label').textContent = hostedDemo ? 'Public demo / mock only' : mode === 'MOCK' ? 'Mock practice' : liveConfig ? 'Live / read-only' : 'Live / locked';
+  element('mode-label').textContent = hostedDemo ? 'Mock only' : mode === 'MOCK' ? 'Mock practice' : liveConfig ? 'Live / read-only' : 'Live / locked';
   element('mode-label').className = `pill ${mode === 'MOCK' ? 'mock' : ''}`;
   element('notice').textContent = mode === 'MOCK'
     ? 'Practice mode. No hardware connected.'

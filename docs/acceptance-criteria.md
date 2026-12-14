@@ -1,4 +1,4 @@
-# Appendix: COOL-BENCH acceptance criteria V1.0
+# COOL-BENCH acceptance criteria V1.0
 
 JP provided these criteria on 13 December 2026 as the V1.0 baseline for
 application and physical validation using the current two-potentiometer

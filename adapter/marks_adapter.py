@@ -56,6 +56,9 @@ ADDR_SMV_ENABLED = 7305     # 16-bit bool
 ADDR_SMV_CFG_ERR = 7306     # 16-bit bool
 ADDR_PHYS_SENSOR_OK = 7307  # 16-bit bool (physical sensor validity)
 ADDR_SIM_MODE = 7308
+ADDR_DEFROST_REQUEST = 7310  # 16-bit bool
+ADDR_FAULT_REQUEST = 7311    # 16-bit bool
+ADDR_RESET_REQUEST = 7312    # 16-bit bool
 VALVE_SCALE = 1.0         # set to 0.1 etc. if the map says the valve is scaled
 EXPECTED_APP_VERSION = None   # e.g. "7.8.0.123"
 
@@ -64,7 +67,7 @@ EXPECTED_APP_VERSION = None   # e.g. "7.8.0.123"
 # whole-variable boundaries, or the controller answers "illegal data address".
 # NOTE: (5003, 7) worked with offset 0 earlier. With offset 1 it reads wire
 # 5002-5008; if that fails, give this block its own offset or check the map.
-BLOCKS = [(5003, 7), (7286, 4), (7291, 18)]
+BLOCKS = [(5003, 7), (7286, 4), (7291, 18), (7310, 3)]  
 
 PRESSURE_IS_GAUGE = False  # True: controller gives bar(g), convert to bar(a)
 ATMOSPHERIC_BAR = 1.013
@@ -168,7 +171,10 @@ def decode(values: dict) -> dict:
         "fault": state == FAULT_STATE,
         "state": state,
         "defrost": bool(values[ADDR_DEFROST]),
+        "defrost_request": bool(values[ADDR_DEFROST_REQUEST]),
         "sensor_ok": bool(values[ADDR_SENSOR_OK]),
+        "fault_request": bool(values[ADDR_FAULT_REQUEST]),
+        "reset_request": bool(values[ADDR_RESET_REQUEST]),
         "smv_pos": to_f32(values, ADDR_SMV_POS),
         "smv_enabled": bool(values[ADDR_SMV_ENABLED]),
         "smv_config_error": bool(values[ADDR_SMV_CFG_ERR]),
@@ -217,8 +223,10 @@ def normalize(raw: dict | None, quality: str) -> dict:
         "SH": raw.get("sh"),
         "VALVE_CMD": raw.get("valve"),
         "STATE": STATE_CODES.get(raw.get("state"), "UNKNOWN"),
-        "DEFROST_REQUEST": bool(raw.get("defrost", False)),
+        "DEFROST_ACTIVE": bool(raw.get("defrost", False)),
+        "DEFROST_REQUEST": bool(raw.get("defrost_request", False)),
         "FAULT_REQUEST": bool(raw.get("fault", False)),
+        "RESET_REQUEST": bool(raw.get("reset", False)),
         "SENSOR_VALID": bool(raw.get("sensor_ok", False)),
         "ALARM_ACTIVE": bool(raw.get("alarm", False)),
         "SMV_POS": raw.get("smv_pos"),
@@ -312,6 +320,7 @@ def main() -> None:
             f"DEFROST={sample['DEFROST_REQUEST']} "
             f"ALARM={sample['ALARM_ACTIVE']}\n "
             f"SENSOR_OK={sample['SENSOR_VALID']}"
+            f" RESET_REQUEST={sample['RESET_REQUEST']}"
             )
         try:
             publish(sample, args.service)

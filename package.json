@@ -10,6 +10,7 @@
     "start": "npm run build && python -m server",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
+    "build:demo": "tsc --noEmit && vite build --mode demo",
     "test": "vitest run",
     "test:python": "python -m unittest discover -s tests -p test_*.py -v",
     "preview": "vite preview --host 127.0.0.1"

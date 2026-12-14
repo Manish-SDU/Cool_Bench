@@ -8,6 +8,10 @@ import { Workflow } from './workflow';
 import { samplesCsv } from './evidence';
 import { mascot, type Scene } from './mascot';
 import { parseControlValue, recoveryGuide, sliderFill } from './guidance';
+import { DemoStore } from './demo-store';
+
+const hostedDemo = import.meta.env.MODE === 'demo';
+const demoStore = hostedDemo ? new DemoStore() : null;
 
 const scenarios: { id: Scenario; name: string; description: string }[] = [
   { id: 'T01', name: 'Normal superheat', description: 'Check a steady baseline.' },
@@ -24,7 +28,9 @@ const topics: { id: string; question: string; answer: string }[] = [
   { id: 'refrigerant', question: 'Refrigerant reference', answer: 'V1.0 uses Markel’s supplied R513A pressure-temperature table, accepted by JP on 14 December. The bar(a) column is interpolated linearly without extrapolation. Mock readings remain synthetic; controller mapping, setup approval and physical tests are still required.' },
   { id: 'verdicts', question: 'Results', answer: 'PASS: all checks met. FAIL: valid data, wrong response. ERROR: the run could not be judged. ABORTED: cancelled. Mock results test this app, not the real controller.' },
   { id: 'valve', question: 'Valve command', answer: 'The requested valve opening, from 0 to 100%. It is not a measured position; the bench has no position sensor.' },
-  { id: 'live', question: 'Going live', answer: 'Live mode needs Marks’s adapter, approved limits in config/acceptance.local.json, and hardware sign-off. This app reads telemetry only; physical inputs remain operator-controlled.' },
+  { id: 'live', question: 'Going live', answer: hostedDemo
+    ? 'This public demo cannot connect to a controller. The bench team runs the local Windows package on the PC connected to Alsmart. Real runs require Marks’s adapter, verified configuration and hardware approval. Demo notebooks are not shared with the bench.'
+    : 'Live mode needs Marks’s adapter, approved limits in config/acceptance.local.json, and hardware sign-off. This app reads telemetry only; physical inputs remain operator-controlled.' },
   { id: 'notebook', question: 'Notebook cleanup', answer: 'Delete individual completed mock runs or use Clear mock runs. Download a backup first if needed. Live evidence and running tests cannot be deleted.' },
 ];
 
@@ -32,7 +38,7 @@ app.innerHTML = `
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="#home" aria-label="COOL-BENCH home"><span class="brand-mark">${benchIcon}</span><span>COOL-BENCH<span class="brand-sub">Alsmart test bench</span></span></a>
-      <div class="header-right"><button id="open-help" type="button" class="help-button" aria-haspopup="dialog">Help</button><img class="danfoss-logo" src="/danfoss-logo.svg" alt="Danfoss" width="100" height="42"></div>
+      <div class="header-right"><button id="open-help" type="button" class="help-button" aria-haspopup="dialog">Help</button><img class="danfoss-logo" src="${import.meta.env.BASE_URL}danfoss-logo.svg" alt="Danfoss" width="100" height="42"></div>
     </div>
   </header>
   <nav class="topnav" aria-label="Sections">
@@ -50,8 +56,9 @@ app.innerHTML = `
       <span id="mode-label" class="pill mock">Mock practice</span>
     </section>
 
-    <div id="notice" class="notice" role="status">Connecting to the local evidence service...</div>
-    <button id="reconnect" data-guide-target="connection" class="secondary-button" type="button" hidden>Reconnect service</button>
+    <div id="notice" class="notice" role="status">${hostedDemo ? 'Opening this browser’s practice notebook...' : 'Connecting to the local evidence service...'}</div>
+    ${hostedDemo ? '<p class="notice" role="note"><strong>PUBLIC DEMO — MOCK ONLY.</strong> No controller connection. Your practice notebook stays in this browser, not on a server or shared with the team. Export before clearing browser data. Use a nickname; do not enter sensitive information. Physical testers: <a href="https://github.com/Manish-SDU/Cool_Bench/releases/latest" target="_blank" rel="noopener noreferrer">Windows bench package (team access)</a>.</p>' : ''}
+    <button id="reconnect" data-guide-target="connection" class="secondary-button" type="button" hidden>${hostedDemo ? 'Retry browser storage' : 'Reconnect service'}</button>
 
     <section id="scenarios" class="section" aria-labelledby="tests-title">
       <div class="section-heading"><h2 id="tests-title">Choose a test</h2></div>
@@ -71,7 +78,7 @@ app.innerHTML = `
           <div class="panel-heading"><span id="selected-test" class="eyebrow">T01 / NORMAL SUPERHEAT</span><span id="run-state" class="state-badge">READY</span></div>
           <div class="run-settings">
             <label data-guide-target="operator">Operator name<input id="operator" type="text" placeholder="Your name" autocomplete="name" maxlength="100"></label>
-            <label data-guide-target="mode">Data source<select id="mode"><option value="MOCK">Mock practice</option><option value="LIVE">Live controller</option></select></label>
+            <label data-guide-target="mode">Data source<select id="mode"><option value="MOCK">Mock practice</option>${hostedDemo ? '' : '<option value="LIVE">Live controller</option>'}</select></label>
           </div>
           <ol id="steps" class="steps" aria-label="Workflow stages"></ol>
           <div id="instruction-box" class="instruction-box"><div id="guide-art">${mascot('ready')}</div><div class="instruction-copy" aria-live="polite" aria-atomic="true"><span id="step-caption" class="eyebrow">BEFORE YOU START</span><h3 id="guide-headline">Ready for T01?</h3><p id="guide-text"></p><div id="guidance-row" class="guidance-row" data-mood="action"><p class="guidance-speech"><strong>Danffy:</strong> <span id="guidance-cue" class="guidance-cue" role="status"></span></p><button id="show-action" class="guide-button" type="button" hidden>Find control <span aria-hidden="true">&#8599;</span></button></div><details id="error" class="error-details" role="alert" hidden><summary>Technical details</summary><p id="error-detail"></p></details></div></div>
@@ -112,12 +119,12 @@ app.innerHTML = `
       <section class="telemetry panel" data-guide-target="values" aria-labelledby="telemetry-title"><h3 id="telemetry-title">Controller readings</h3><dl id="values"></dl><details><summary>Sample details</summary><dl id="values-details"></dl><p id="sample-time" class="fine-print">Waiting for a sample.</p><p class="fine-print">Valve command and reported SMV position are controller values, not independent physical position measurements.</p></details></section>
     </section>
     <section class="section" id="evidence" data-guide-target="notebook" aria-labelledby="evidence-title">
-      <div class="section-heading"><div><h2 id="evidence-title">Notebook <span id="notebook-count" class="count">0</span></h2><p>Live evidence is protected.</p></div><div class="notebook-actions"><button id="export-notebook" class="secondary-button" type="button">Export</button><button id="clear-mock" class="text-button" type="button">Clear mock runs</button></div></div>
-      <div class="notebook-toolbar"><label class="sr-only" for="history-search">Search notebook</label><input id="history-search" type="search" placeholder="Find a test, operator or run"><label class="sr-only" for="history-source">Filter data source</label><select id="history-source"><option value="ALL">All sources</option><option value="MOCK">Mock only</option><option value="LIVE">Live only</option></select><button id="refresh-history" class="text-button" type="button">Refresh</button></div>
+      <div class="section-heading"><div><h2 id="evidence-title">Notebook <span id="notebook-count" class="count">0</span></h2><p>${hostedDemo ? 'Practice only. Saved in this browser; export to share or back up.' : 'Live evidence is protected.'}</p></div><div class="notebook-actions"><button id="export-notebook" class="secondary-button" type="button">Export</button><button id="clear-mock" class="text-button" type="button">Clear mock runs</button></div></div>
+      <div class="notebook-toolbar"><label class="sr-only" for="history-search">Search notebook</label><input id="history-search" type="search" placeholder="Find a test, operator or run"><label class="sr-only" for="history-source">Filter data source</label><select id="history-source"><option value="ALL">All sources</option><option value="MOCK">Mock only</option>${hostedDemo ? '' : '<option value="LIVE">Live only</option>'}</select><button id="refresh-history" class="text-button" type="button">Refresh</button></div>
       <p id="notebook-status" class="fine-print" role="status"></p>
       <div id="history" class="history panel"><p>No runs yet.</p></div>
     </section>
-    <footer class="site-footer">Read-only controller connection. Mock results are practice, not live acceptance.</footer>
+    <footer class="site-footer">${hostedDemo ? 'Public mock-only demo. No controller access or shared evidence. Clearing browser data deletes your practice notebook.' : 'Read-only controller connection. Mock results are practice, not live acceptance.'}</footer>
     </div>
   </main>
   <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">A little help.</h2><button id="close-help" class="secondary-button" type="button" autofocus>Done</button></div><p class="dialog-intro">Follow the instruction, then the highlighted control. Optional technical limits are below.</p>${topics.map(t => `<details class="help-topic"><summary>${t.question}</summary><p>${t.answer}</p></details>`).join('')}<details class="help-topic"><summary>Technical test limits (optional)</summary><p id="criteria-summary"></p><div id="config-summary"></div></details></dialog>
@@ -283,6 +290,7 @@ function clearError(): void {
   details.open = false;
 }
 async function api<T>(path: string, value?: unknown): Promise<T> {
+  if (demoStore) return demoStore.request(path, value) as T;
   const response = await fetch(path, {
     method: value === undefined ? 'GET' : 'POST',
     ...(value === undefined ? {} : { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) }),
@@ -360,7 +368,7 @@ function renderWorkflow(): void {
   element<HTMLButtonElement>('cancel').disabled = !active || busy;
   element('cancel').hidden = !active;
   element<HTMLInputElement>('operator').disabled = active || busy;
-  element<HTMLSelectElement>('mode').disabled = active || busy || saveFailed || awaitingFinalSave();
+  element<HTMLSelectElement>('mode').disabled = hostedDemo || active || busy || saveFailed || awaitingFinalSave();
   document.querySelectorAll<HTMLButtonElement>('[data-scenario]').forEach(button => {
     button.disabled = active || busy || saveFailed || awaitingFinalSave();
     button.setAttribute('aria-pressed', String(button.dataset.scenario === selected));
@@ -398,7 +406,7 @@ function renderHighlights(): void {
     action = 'Go to save';
   } else if (!healthy) {
     targets = ['connection'];
-    cue = 'Reconnect after starting the server';
+    cue = hostedDemo ? 'Allow browser storage, then retry' : 'Reconnect after starting the server';
     action = 'Go to reconnect';
   } else if (blockedByInterrupted()) {
     targets = ['notebook'];
@@ -507,7 +515,9 @@ function renderHighlights(): void {
 function guidance(): [Scene, string, string] {
   const c = config;
   if (saveFailed) return ['repair', 'Save before you leave.', 'Download JSON below as a backup, then retry saving.'];
-  if (!healthy) return ['repair', 'The service is offline.', 'Start it with npm start, then reconnect here.'];
+  if (!healthy) return hostedDemo
+    ? ['repair', 'Browser storage is unavailable.', 'Allow storage for this site and reconnect. If storage is full, export existing runs before clearing space. Nothing is saved to a shared server.']
+    : ['repair', 'The service is offline.', 'Start it with npm start, then reconnect here.'];
   if (blockedByInterrupted()) return ['repair', 'There’s an unfinished run.', 'Close the interrupted run in the notebook before starting another.'];
   if (mode === 'LIVE' && !liveConfig) return ['repair', 'Live tests are locked.', 'Adapter readings can be previewed below. Starting a live test requires an approved reference and setup. Choose Mock to practise.'];
   const invalid = invalidControl();
@@ -565,7 +575,7 @@ function renderGuide(): void {
 }
 
 function renderConfig(): void {
-  element('mode-label').textContent = mode === 'MOCK' ? 'Mock practice' : liveConfig ? 'Live / read-only' : 'Live / locked';
+  element('mode-label').textContent = hostedDemo ? 'Public demo / mock only' : mode === 'MOCK' ? 'Mock practice' : liveConfig ? 'Live / read-only' : 'Live / locked';
   element('mode-label').className = `pill ${mode === 'MOCK' ? 'mock' : ''}`;
   element('notice').textContent = mode === 'MOCK'
     ? 'Practice mode. No hardware connected.'
@@ -746,7 +756,7 @@ async function saveEvidence(): Promise<void> {
     saveFailed = false;
     lastSaved = Date.now();
     if (snapshot.status !== 'RUNNING') savedTerminalId = snapshot.run_id;
-    element('persistence').textContent = `${snapshot.status === 'RUNNING' ? 'Checkpoint saved' : 'Final evidence saved'} locally at ${new Date(lastSaved).toLocaleTimeString()}.`;
+    element('persistence').textContent = `${snapshot.status === 'RUNNING' ? 'Checkpoint saved' : 'Final evidence saved'} ${hostedDemo ? 'in this browser' : 'locally'} at ${new Date(lastSaved).toLocaleTimeString()}.`;
   } catch (error) {
     saveFailed = true;
     if (running()) workflow.finish('ERROR', `Evidence persistence failed: ${errorMessage(error)}`, Date.now());
@@ -769,8 +779,10 @@ async function connect(): Promise<void> {
     renderConfig();
   } catch (error) {
     healthy = false;
-    showError(`Local service is not ready: ${errorMessage(error)} Start it with "python -m server".`);
-    element('notice').textContent = 'Evidence service unavailable or configuration invalid. Starting a run is disabled.';
+    showError(hostedDemo ? `Demo notebook is unavailable: ${errorMessage(error)} Allow browser storage or export and free space before retrying.`
+      : `Local service is not ready: ${errorMessage(error)} Start it with "python -m server".`);
+    element('notice').textContent = hostedDemo ? 'Browser notebook unavailable. Starting a run is disabled; no data was saved to a server.'
+      : 'Evidence service unavailable or configuration invalid. Starting a run is disabled.';
     element('notice').hidden = false;
   }
   renderWorkflow();
@@ -874,7 +886,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-scenario]').forEach(button =
   };
 });
 element<HTMLSelectElement>('mode').onchange = event => {
-  mode = (event.target as HTMLSelectElement).value === 'LIVE' ? 'LIVE' : 'MOCK';
+  mode = !hostedDemo && (event.target as HTMLSelectElement).value === 'LIVE' ? 'LIVE' : 'MOCK';
   if (mode === 'LIVE') {
     setSimulationPanelOpen(false);
     for (const id of ['defrost', 'fault', 'fault-test', 'disconnect', 'freeze']) {

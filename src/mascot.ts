@@ -25,12 +25,12 @@ export function mascot(scene: Scene): string {
   const prop = props[scene];
   // Replace only the board's screen, above the original fingers. Keep the pose intact.
   const artwork = prop ? `<svg viewBox="0 0 500 425" aria-hidden="true">
-    <image href="/danffy/danffy-${pose}.png" width="500" height="425"/>
+    <image href="${import.meta.env.BASE_URL}danffy/danffy-${pose}.png" width="500" height="425"/>
     <rect class="danffy-screen" x="355" y="75" width="129" height="111" rx="3" fill="#fffaf0"/>
     <svg class="danffy-instrument" x="359" y="77" width="121" height="105" viewBox="350 30 150 175">
       <g class="danffy-prop" stroke="#68472e" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${prop}</g>
     </svg>
-  </svg>` : `<img src="/danffy/danffy-${pose}.png" alt="" width="500" height="425">`;
+  </svg>` : `<img src="${import.meta.env.BASE_URL}danffy/danffy-${pose}.png" alt="" width="500" height="425">`;
   return `<div class="danffy-scene" role="img" aria-label="${descriptions[scene]}" data-scene="${scene}">
     ${artwork}
   </div>`;

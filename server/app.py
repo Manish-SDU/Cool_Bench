@@ -4,7 +4,9 @@ import argparse
 import json
 import logging
 import math
+import socket
 import sqlite3
+from contextlib import ExitStack
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -53,14 +55,23 @@ def validate_sample(sample: Any) -> None:
 
 class BenchServer(ThreadingHTTPServer):
     daemon_threads = True
+    allow_reuse_address = not hasattr(socket, "SO_EXCLUSIVEADDRUSE")
+
+    def server_bind(self) -> None:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
 
     def __init__(self, address: tuple[str, int], data: Path, dist: Path, config: Path) -> None:
-        self.store = Store(data)
         self.dist = dist.resolve()
         self.config = config
         self.telemetry: dict[str, Any] | None = None
         self.telemetry_error: str | None = None
         super().__init__(address, Handler)
+        with ExitStack() as cleanup:
+            cleanup.callback(self.server_close)
+            self.store = Store(data)
+            cleanup.pop_all()
 
 
 class Handler(BaseHTTPRequestHandler):

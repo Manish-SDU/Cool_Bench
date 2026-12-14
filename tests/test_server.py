@@ -317,6 +317,14 @@ class TelemetryTests(unittest.TestCase):
 
 
 class ApiTests(unittest.TestCase):
+    def test_second_launch_on_occupied_port_does_not_abort_active_evidence(self):
+        value = run()
+        self.server.store.save(value)
+        with self.assertRaises(OSError):
+            BenchServer(("127.0.0.1", self.server.server_port),
+                        self.server.store.directory, self.server.dist, self.server.config)
+        self.assertEqual(self.server.store.get(value["run_id"])["status"], "RUNNING")
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         root = Path(self.temporary.name)

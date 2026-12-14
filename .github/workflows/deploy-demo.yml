@@ -1,0 +1,63 @@
+name: Test and deploy mock demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:python
+      - run: npm run build
+      - name: Package private Windows bench artifact
+        shell: bash
+        run: |
+          mkdir -p bench-package/docs bench-package/report bench-package/config
+          cp -r dist server adapter bench-package/
+          cp bench.py COOL-BENCH.cmd README.md R513A_PT_table.pdf bench-package/
+          cp docs/bench-guide.md bench-package/docs/
+          cp report/acceptance_criteria_v1.md bench-package/report/
+          cp config/acceptance.example.json bench-package/config/
+          cd bench-package
+          zip -r ../COOL-BENCH-Windows.zip . -x '*/__pycache__/*' '*.pyc'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: COOL-BENCH-Windows
+          path: COOL-BENCH-Windows.zip
+      - run: npm run build:demo
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-demo
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy mock-only static assets
+        id: deployment
+        uses: actions/deploy-pages@v4

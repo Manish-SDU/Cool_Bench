@@ -39,6 +39,7 @@ h1, h2, h3 { line-height: 1.2; letter-spacing: -.025em; }
 .topnav a { display: flex; align-items: center; gap: 7px; border-radius: 8px; padding: 8px 12px; text-decoration: none; font-size: 12px; font-weight: 600; color: var(--muted); }
 .topnav a:hover, .topnav a[aria-current="location"] { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / .06); }
 .topnav svg { width: 16px; height: 16px; }
+.fan-nav-short { display: none; }
 .nav-count { padding: 0 5px; border-radius: 7px; background: #dedee4; color: #4d5059; font-size: 10px; }
 .wrap { width: min(1180px, calc(100% - 64px)); margin: 32px auto 40px; }
 .dashboard-main { min-width: 0; }
@@ -296,6 +297,8 @@ button.guided-focus { border-radius: 10px; box-shadow: 0 0 0 3px #fff, 0 0 0 4px
   .topbar-inner { min-height: 64px; }
   .topnav { position: sticky; top: 64px; left: auto; transform: none; justify-content: center; background: #fff; border-radius: 0; border-bottom: 1px solid var(--line); }
   .topnav a { justify-content: center; flex: 1; max-width: 160px; }
+  .fan-nav-title { display: none; }
+  .fan-nav-short { display: inline; }
   .wrap { margin-top: 24px; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .instruction-box { grid-template-columns: 135px minmax(0, 1fr); }

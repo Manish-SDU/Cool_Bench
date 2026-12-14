@@ -3,7 +3,7 @@ import json
 import struct
 import unittest
 from unittest.mock import MagicMock, patch
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 from adapter.marks_adapter import (
     MAPPED_BLOCKS, diagnostic_blocks, main, mapped_diagnostic_blocks, normalize, read_blocks,
@@ -84,7 +84,7 @@ class PoweredOnDefrostAdapterTests(unittest.TestCase):
     def test_publisher_reports_quality_and_readings(self):
         raw = {"state": 1, "t_suction": -4.0, "p_evap": 2.25, "t_sat": -10.0,
                "sh": 6.0, "valve": 40, "defrost": False, "alarm": False,
-               "sensor_ok": True}
+               "sensor_ok": True, "app_version": "7.8.0.123"}
         with patch("sys.argv", ["marks_adapter.py"]), \
                 patch("adapter.marks_adapter.read_controller", return_value=raw), \
                 patch("adapter.marks_adapter.publish"), \
@@ -95,8 +95,34 @@ class PoweredOnDefrostAdapterTests(unittest.TestCase):
         line = output.getvalue()
         for expected in ("[LIVE_VALID]", "STATE=NORMAL", "T_SUCTION=-4.0", "P_EVAP=2.25",
                          "T_SAT=-10.0", "SH=6.0", "VALVE_CMD=40", "DEFROST_REQUEST=False",
-                         "ALARM_ACTIVE=False", "SENSOR_VALID=True"):
+                         "ALARM_ACTIVE=False", "SENSOR_VALID=True", "APP_VERSION=7.8.0.123"):
             self.assertIn(expected, line)
+
+    def test_service_receipt_is_reported_once_and_after_recovery(self):
+        with patch("sys.argv", ["marks_adapter.py", "--fake"]), \
+                patch("adapter.marks_adapter.publish", side_effect=[None, URLError("service stopped"), None, None]), \
+                patch("adapter.marks_adapter.time.sleep", side_effect=[None, None, None, KeyboardInterrupt]), \
+                patch("sys.stdout", new_callable=io.StringIO) as output:
+            with self.assertRaises(KeyboardInterrupt):
+                main()
+        lines = output.getvalue().splitlines()
+        receipts = [i for i, line in enumerate(lines) if line.startswith("[SERVICE_RECEIVED]")]
+        failures = [i for i, line in enumerate(lines) if "service stopped" in line]
+        self.assertEqual(len(receipts), 2)
+        self.assertEqual(len(failures), 1)
+        self.assertLess(receipts[0], failures[0])
+        self.assertLess(failures[0], receipts[1])
+
+    def test_rejected_telemetry_never_reports_service_receipt(self):
+        rejection = HTTPError("http://127.0.0.1:8765/api/telemetry", 400, "Bad sample", {}, io.BytesIO(b"invalid sample"))
+        with patch("sys.argv", ["marks_adapter.py", "--fake"]), \
+                patch("adapter.marks_adapter.publish", side_effect=rejection), \
+                patch("adapter.marks_adapter.time.sleep", side_effect=KeyboardInterrupt), \
+                patch("sys.stdout", new_callable=io.StringIO) as output:
+            with self.assertRaises(KeyboardInterrupt):
+                main()
+        self.assertNotIn("[SERVICE_RECEIVED]", output.getvalue())
+        self.assertIn("HTTP 400", output.getvalue())
 
     def test_disconnected_log_does_not_present_placeholder_as_state(self):
         with patch("sys.argv", ["marks_adapter.py"]), \

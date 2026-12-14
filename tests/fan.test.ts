@@ -1,67 +1,48 @@
 import { describe, expect, it } from 'vitest';
-import {
-  DEFAULT_FAN_INPUTS, DEFAULT_FAN_OUTPUTS, fanMotion, fanReadings, fanSnapshot,
-  type FanOutputs,
-} from '../src/fan/model';
+import { DEFAULT_FAN_TELEMETRY, fanMotion, fanReadings, fanSnapshot, type FanTelemetry } from '../src/fan/model';
 
-describe('isolated four-potentiometer preview', () => {
-  it('uses the existing low-side reference without inventing a high-side table', () => {
-    const reading = fanReadings(DEFAULT_FAN_INPUTS, DEFAULT_FAN_OUTPUTS);
-    expect(reading.reference_superheat_k).toBe(6);
-    expect(reading.evaporating_saturation_c).toBe(-10);
-    expect(reading.condensing_pressure_bar_a).toBe(10);
-    expect(reading.preview_subcooling_k).toBeNull();
-    expect(reading.high_pressure_alarm).toBeNull();
-  });
+const reported: FanTelemetry = {
+  condensing_pressure_bar: 10, condensing_temperature_c: 40,
+  liquid_temperature_c: 25, subcooling_k: 12, fan_command_pct: 35,
+};
 
-  it('calculates subcooling only from an explicitly supplied mock saturation output', () => {
-    const outputs: FanOutputs = { ...DEFAULT_FAN_OUTPUTS, condensing_saturation_c: 40 };
-    expect(fanReadings(DEFAULT_FAN_INPUTS, outputs).preview_subcooling_k).toBe(15);
-    expect(fanReadings({ ...DEFAULT_FAN_INPUTS, liquid_temperature_c: 45 }, outputs).preview_subcooling_k).toBe(-5);
-    expect(fanReadings({ ...DEFAULT_FAN_INPUTS, suction_temperature_c: 1 }, outputs)).toMatchObject({
-      reference_superheat_k: 11, preview_subcooling_k: 15,
+describe('Alsmart-owned condenser fan values', () => {
+  it('displays the reported subcooling without recalculating it from temperatures', () => {
+    expect(fanReadings(reported).subcooling_k).toBe(12);
+    expect(fanReadings({ ...reported, condensing_temperature_c: 50, liquid_temperature_c: 30 })).toMatchObject({
+      subcooling_k: 12, fan_command_pct: 35,
     });
   });
 
-  it('never fabricates fan regulation, saturation or alarm thresholds from P3', () => {
-    const reading = fanReadings({ ...DEFAULT_FAN_INPUTS, condensing_pressure_bar_a: 25 }, DEFAULT_FAN_OUTPUTS);
-    expect(reading.fan_command_pct).toBe(35);
-    expect(reading.preview_subcooling_k).toBeNull();
-    expect(reading.high_pressure_alarm).toBeNull();
+  it('does not fabricate missing values, fan control or a pressure-temperature relationship', () => {
+    expect(fanReadings(DEFAULT_FAN_TELEMETRY)).toMatchObject({
+      subcooling_k: null, condensing_temperature_c: null, condensing_pressure_bar: null,
+    });
+    expect(fanReadings({ ...reported, condensing_pressure_bar: 25, subcooling_k: null })).toMatchObject({
+      subcooling_k: null, condensing_temperature_c: 40, fan_command_pct: 35,
+    });
   });
 
-  it.each([NaN, Infinity, -Infinity])('rejects unusable measurements and manual outputs: %s', invalid => {
-    expect(() => fanReadings({ ...DEFAULT_FAN_INPUTS, liquid_temperature_c: invalid }, DEFAULT_FAN_OUTPUTS)).toThrow('finite');
-    expect(() => fanReadings(DEFAULT_FAN_INPUTS, { ...DEFAULT_FAN_OUTPUTS, condensing_saturation_c: invalid })).toThrow('finite');
+  it.each([NaN, Infinity, -Infinity])('rejects unusable controller values: %s', invalid => {
+    expect(() => fanReadings({ ...reported, liquid_temperature_c: invalid })).toThrow('finite');
+    expect(() => fanReadings({ ...reported, subcooling_k: invalid })).toThrow('finite');
   });
 
-  it.each([0, -1])('rejects nonpositive absolute pressure: %s', pressure => {
-    expect(() => fanReadings({ ...DEFAULT_FAN_INPUTS, condensing_pressure_bar_a: pressure }, DEFAULT_FAN_OUTPUTS)).toThrow('positive');
-    expect(() => fanReadings({ ...DEFAULT_FAN_INPUTS, evaporating_pressure_bar_a: pressure }, DEFAULT_FAN_OUTPUTS)).toThrow('positive');
+  it('does not impose guessed operating ranges or clamp negative reported subcooling', () => {
+    expect(fanReadings({ ...reported, subcooling_k: -5, condensing_pressure_bar: 50 })).toMatchObject({
+      subcooling_k: -5, condensing_pressure_bar: 50,
+    });
   });
 
-  it.each([1.51, 3.84])('does not extrapolate the existing suction reference at %s bar(a)', pressure => {
-    expect(() => fanReadings({ ...DEFAULT_FAN_INPUTS, evaporating_pressure_bar_a: pressure }, DEFAULT_FAN_OUTPUTS)).toThrow('no extrapolation');
-  });
-
-  it('keeps unavailable outputs explicitly unknown', () => {
-    expect(fanReadings(DEFAULT_FAN_INPUTS, {
-      fan_command_pct: null, condensing_saturation_c: null, high_pressure_alarm: null,
-    })).toMatchObject({ fan_command_pct: null, preview_subcooling_k: null, high_pressure_alarm: null });
-  });
-
-  it('exports detached, clearly non-acceptance evidence rather than a test verdict', () => {
-    const inputs = { ...DEFAULT_FAN_INPUTS };
-    const outputs: FanOutputs = { ...DEFAULT_FAN_OUTPUTS, condensing_saturation_c: 40 };
-    const now = Date.parse('2026-12-14T17:00:00Z');
-    const snapshot = fanSnapshot(inputs, outputs, now);
-    inputs.liquid_temperature_c = 99;
-    outputs.fan_command_pct = 100;
+  it('exports detached, clearly non-acceptance controller previews', () => {
+    const telemetry = { ...reported };
+    const snapshot = fanSnapshot(telemetry, Date.parse('2026-12-14T17:00:00Z'));
+    telemetry.fan_command_pct = 100;
     expect(snapshot).toMatchObject({
-      mode: 'MOCK', status: 'PREVIEW_ONLY', official_acceptance: false,
-      captured_at: '2026-12-14T17:00:00.000Z', condensing_reference_id: null,
-      inputs: { liquid_temperature_c: 25 }, controller_outputs: { fan_command_pct: 35 },
-      readings: { preview_subcooling_k: 15 },
+      schema: 'cool-bench.condenser-fan-preview.v1', mode: 'MOCK',
+      status: 'PREVIEW_ONLY', official_acceptance: false,
+      captured_at: '2026-12-14T17:00:00.000Z',
+      controller_values: { subcooling_k: 12, fan_command_pct: 35 },
     });
     expect(snapshot).not.toHaveProperty('verdict');
     expect(snapshot.pending_from_jp).toHaveLength(4);

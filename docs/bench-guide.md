@@ -10,6 +10,25 @@
    Set the verified controller version and genuine setup approval.
    Reload/reconnect. Preview works before approval; live tests stay locked.
 
+## Terminal updates, but the app says tests are locked
+
+The lock is **setup approval**, not proof of a connection failure.
+Open **http://127.0.0.1:8765** on the same PC, select **Live controller**
+and check **Controller readings**, even while Start is locked.
+
+- `[LIVE_VALID]` proves the adapter read the controller, not delivery to the app.
+- `[SERVICE_RECEIVED]` confirms the local service accepted a sample.
+- **Live data reached this browser** confirms browser delivery. Compare one
+  safe changing input with Alsmart; check heartbeat and `APP_VERSION`.
+- No fresh readings: keep menu **1** and **3** open and send any publishing error.
+- The Alsmart **BASIC TEMPLATE APP / VER 7.08** screen alone does not establish
+  the loaded project revision. Confirm the reported `APP_VERSION` and loaded
+  project/revision with Marks; do not approve the setup from that screen.
+
+FAULT with valid sensors and the fault request off supports the latch check.
+INIT after a reset request is not yet a passed reset test: observe NORMAL,
+valid sensors and no alarm continuously for the required recovery interval.
+
 The adapter only reads. Use physical controls for inputs and reset.
 Defaults: unit 255, address offset -1, big word order, bar(a).
 See [adapter commands and mapping](../adapter/README_MARKS.md) before changing them.

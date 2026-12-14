@@ -23,8 +23,8 @@
 
 The online demo is mock only; its results stay in your browser.
 
-**Fan project:** select **Fan project** in the app for the four-potentiometer
-and animated fan preview. [What works and what JP still needs to provide](docs/fan-project.md).
+**Condenser Fan Control:** a separate mock preview page; Alsmart owns all
+calculations and control. [What works and what is missing](docs/fan-project.md).
 
 ## Run from source
 

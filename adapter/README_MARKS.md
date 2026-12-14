@@ -25,6 +25,13 @@ No controller writes are made.
 
 This is not a request for new controller code. Live test approval is separate.
 
+The terminal now prints `APP_VERSION`. `[LIVE_VALID]` means the controller
+was read; `[SERVICE_RECEIVED]` means the local service accepted telemetry
+(logged on first delivery and recovery). Neither alone proves browser delivery.
+In **Live controller**, check **Live data reached this browser** under
+**Controller readings** and compare a safe input change. The approval lock
+blocks tests, not the live preview. See the [troubleshooting steps](../docs/bench-guide.md).
+
 ## Register map
 
 The [updated Word mapping](maps/Variable%20mapping.docx) supplies the addresses.

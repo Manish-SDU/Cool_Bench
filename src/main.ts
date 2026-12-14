@@ -46,10 +46,12 @@ app.innerHTML = `
     <a href="#scenarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Tests</span></a>
     <a href="#workbench">${benchIcon}<span>Workbench</span></a>
     <a href="#evidence"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 8h7M9 12h7M9 16h4M3 7h4M3 12h4M3 17h4"/></svg><span>Notebook</span><span id="run-count" class="nav-count">0</span></a>
-    <a href="#fan-project"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 10C3 3 21 3 14 12M14 12c10-3 1 13-2 2M12 14c-2 10-12-5-2-2"/></svg><span>Fan project</span></a>
+    <a href="#workbench" data-fan-back hidden>V1.0 validation</a>
+    <a href="#condenser-fan-control" aria-label="Condenser Fan Control"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 10C3 3 21 3 14 12M14 12c10-3 1 13-2 2M12 14c-2 10-12-5-2-2"/></svg><span class="fan-nav-title">Condenser Fan Control</span><span class="fan-nav-short" aria-hidden="true">Fan</span></a>
   </nav>
   <main class="wrap dashboard-grid" id="home">
     <div class="dashboard-main">
+    <div id="validation-page">
     <section class="hero" aria-labelledby="hero-title">
       <div class="hero-text">
         <h1 id="hero-title">Ready when you are.</h1>
@@ -117,7 +119,7 @@ app.innerHTML = `
           </fieldset>
         </aside>
       </div>
-      <section class="telemetry panel" data-guide-target="values" aria-labelledby="telemetry-title"><h3 id="telemetry-title">Controller readings</h3><dl id="values"></dl><details><summary>Sample details</summary><dl id="values-details"></dl><p id="sample-time" class="fine-print">Waiting for a sample.</p><p class="fine-print">Valve command and reported SMV position are controller values, not independent physical position measurements.</p></details></section>
+      <section class="telemetry panel" data-guide-target="values" aria-labelledby="telemetry-title"><h3 id="telemetry-title">Controller readings</h3><p id="live-preview-status" class="fine-print" role="status" hidden></p><dl id="values"></dl><details><summary>Sample details</summary><dl id="values-details"></dl><p id="sample-time" class="fine-print">Waiting for a sample.</p><p class="fine-print">Valve command and reported SMV position are controller values, not independent physical position measurements.</p></details></section>
     </section>
     <section class="section" id="evidence" data-guide-target="notebook" aria-labelledby="evidence-title">
       <div class="section-heading"><div><h2 id="evidence-title">Notebook <span id="notebook-count" class="count">0</span></h2><p>${hostedDemo ? 'Saved in this browser.' : 'Live evidence is protected.'}</p></div><div class="notebook-actions"><button id="export-notebook" class="secondary-button" type="button">Export</button><button id="clear-mock" class="text-button" type="button">Clear mock runs</button></div></div>
@@ -125,7 +127,8 @@ app.innerHTML = `
       <p id="notebook-status" class="fine-print" role="status"></p>
       <div id="history" class="history panel"><p>No runs yet.</p></div>
     </section>
-    <section id="fan-project" class="section" aria-labelledby="fan-title"></section>
+    </div>
+    <section id="condenser-fan-control" class="section" aria-labelledby="fan-title" hidden></section>
     <footer class="site-footer">${hostedDemo ? '<a href="https://github.com/Manish-SDU/Cool_Bench/releases/latest" target="_blank" rel="noopener noreferrer">Windows bench download (team access)</a>' : 'Read-only controller connection. Mock results are practice, not live acceptance.'}</footer>
     </div>
   </main>
@@ -135,7 +138,7 @@ app.innerHTML = `
 
 element('open-help').onclick = () => element<HTMLDialogElement>('help-dialog').showModal();
 element('close-help').onclick = () => element<HTMLDialogElement>('help-dialog').close();
-mountFanWorkspace(element('fan-project'), download);
+mountFanWorkspace(element('condenser-fan-control'), download);
 const simulationPanel = element<HTMLElement>('simulation-panel');
 const workspace = element<HTMLElement>('workbench').querySelector<HTMLElement>('.workspace')!;
 const openSimulations = element<HTMLButtonElement>('open-simulations');
@@ -251,8 +254,13 @@ function setSimulationPanelOpen(open: boolean, restoreFocus = false): void {
 openSimulations.onclick = () => setSimulationPanelOpen(true);
 element('close-simulations').onclick = () => setSimulationPanelOpen(false, true);
 function markNavigation(): void {
+  const fanPage = location.hash === '#condenser-fan-control' || location.hash === '#fan-project';
+  element('validation-page').hidden = fanPage;
+  element('condenser-fan-control').hidden = !fanPage;
+  document.title = fanPage ? 'COOL-BENCH | Condenser Fan Control' : 'COOL-BENCH | Guided validation';
   document.querySelectorAll<HTMLAnchorElement>('.topnav a').forEach(link => {
-    if (link.hash === (location.hash || '#scenarios')) link.setAttribute('aria-current', 'location');
+    link.hidden = link.hasAttribute('data-fan-back') ? !fanPage : fanPage && link.hash !== '#condenser-fan-control';
+    if (link.hash === (fanPage ? '#condenser-fan-control' : location.hash || '#scenarios')) link.setAttribute('aria-current', 'location');
     else link.removeAttribute('aria-current');
   });
 }
@@ -335,6 +343,7 @@ function invalidControl(): HTMLInputElement | null {
 }
 
 function renderWorkflow(): void {
+  element('fan-v1-running').hidden = !running();
   const scenario = scenarios.find(s => s.id === selected)!;
   const active = running();
   element('defrost-control').hidden = selected !== 'T03' || mode !== 'MOCK';
@@ -429,9 +438,10 @@ function renderHighlights(): void {
       cue = workflow.run.status === 'PASS' ? 'Checks complete. Your result is below.' : 'Review before your next run';
       action = targets[0] === 'reset' ? 'Go to reset' : 'View result';
     } else if (mode === 'LIVE' && !liveConfig) {
-      targets = ['mode'];
-      cue = 'Choose Mock practice to continue';
-      action = 'Change source';
+      targets = ['values'];
+      cue = 'Preview live readings below; test approval is separate';
+      action = 'View readings';
+      observing = true;
     } else if (!workflow) {
       const named = element<HTMLInputElement>('operator').value.trim().length > 0;
       targets = [named ? 'start' : 'operator'];
@@ -522,7 +532,7 @@ function guidance(): [Scene, string, string] {
     ? ['repair', 'Browser storage is unavailable.', 'Allow storage for this site and reconnect. If storage is full, export existing runs before clearing space. Nothing is saved to a shared server.']
     : ['repair', 'The service is offline.', 'Start it with npm start, then reconnect here.'];
   if (blockedByInterrupted()) return ['repair', 'There’s an unfinished run.', 'Close the interrupted run in the notebook before starting another.'];
-  if (mode === 'LIVE' && !liveConfig) return ['repair', 'Live tests are locked.', 'Adapter readings can be previewed below. Starting a live test requires an approved reference and setup. Choose Mock to practise.'];
+  if (mode === 'LIVE' && !liveConfig) return ['repair', 'Preview live readings; tests need approval.', 'The approval lock does not mean the adapter is disconnected. Check Controller readings below. JP must approve the actual setup before live tests can start.'];
   const invalid = invalidControl();
   if (invalid) return [invalid.id.startsWith('temperature') ? 'temperature' : 'pressure', 'Check the typed value.', 'Use the range shown beside the control. Escape restores the last applied value.'];
   if (!workflow) {
@@ -620,6 +630,10 @@ function renderSample(): void {
   ] : [];
   setHtml('values-details', details.map(([name, value]) => `<div><dt>${name}</dt><dd>${escape(value)}</dd></div>`).join(''));
   const stale = sample && Date.now() - Date.parse(sample.sample_received_at) > config.max_sample_age_ms;
+  element('live-preview-status').hidden = mode !== 'LIVE';
+  setText('live-preview-status', sample && !stale && sample.transport_quality === 'LIVE_VALID'
+    ? `Live data reached this browser. Controller APP_VERSION: ${sample.APP_VERSION}. Heartbeat: ${sample.HEARTBEAT ?? 'unavailable'}. This confirms telemetry delivery, not setup approval or physical acceptance.`
+    : 'No fresh LIVE_VALID telemetry in this browser. Keep the local app (menu 1) and adapter (menu 3) open on the same PC. Check the adapter for publishing errors; a terminal reading alone does not confirm delivery.');
   element('quality').textContent = stale ? 'STALE' : sample?.transport_quality ?? 'DISCONNECTED';
   element('sample-time').textContent = sample ? `Received ${new Date(sample.sample_received_at).toLocaleTimeString()} / ${sample.APP_VERSION}` : 'No usable telemetry. Start is blocked without a service connection.';
 }

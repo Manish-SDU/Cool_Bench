@@ -405,6 +405,7 @@ def main() -> None:
         return
 
     print(f"Publishing to {args.service} every {args.period}s. Ctrl+C to stop.")
+    service_receiving = False
     while True:
         started = time.monotonic()
         try:
@@ -428,14 +429,21 @@ def main() -> None:
                 f"DEFROST_REQUEST={sample['DEFROST_REQUEST']} "
                 f"FAULT_REQUEST={sample['FAULT_REQUEST']} RESET_REQUEST={sample['RESET_REQUEST']} "
                 f"HEARTBEAT={sample['HEARTBEAT']} "
-                f"ALARM_ACTIVE={sample['ALARM_ACTIVE']} SENSOR_VALID={sample['SENSOR_VALID']}",
+                f"ALARM_ACTIVE={sample['ALARM_ACTIVE']} SENSOR_VALID={sample['SENSOR_VALID']} "
+                f"APP_VERSION={sample['APP_VERSION']}",
                 flush=True,
             )
         try:
             publish(sample, args.service)
+            if not service_receiving:
+                print(f"[SERVICE_RECEIVED] Telemetry accepted by {args.service}. "
+                      "Check Live controller readings in the local browser; test approval is separate.", flush=True)
+            service_receiving = True
         except HTTPError as exc:
+            service_receiving = False
             print(f"Workflow service rejected telemetry (HTTP {exc.code}): {exc.read().decode('utf-8', errors='replace')}")
         except (URLError, TimeoutError, OSError) as exc:
+            service_receiving = False
             print(f"Workflow service request to {args.service} failed ({exc}). Check npm start, the URL and local network/proxy settings.")
         time.sleep(max(0, args.period - (time.monotonic() - started)))
 

@@ -1,37 +1,31 @@
-# Fan project preview
+# Condenser Fan Control
 
-Open COOL-BENCH and select **Fan project** in the top navigation.
-The existing T01/T02/T03/F01 workbench is unchanged.
+Select **Condenser Fan Control** in the app (on small screens: **Fan**).
+It is a separate page; **V1.0 validation** returns to the unchanged
+T01/T02/T03/F01 workbench. Switching pages does not cancel a running test.
 
-## Try it now
+The page displays condensing pressure, condensing temperature, liquid
+temperature, subcooling and the 0-100% fan speed command.
+**Alsmart owns all control logic and calculations.** The app displays reported
+values; it does not calculate subcooling or regulate the fan.
 
-- Move P1/P2 for suction temperature and evaporating pressure.
-- Move P3/P4 for condensing pressure and liquid temperature.
-- Under **Controller output preview**, enter a fan command from 0 to 100%.
-  The requested fan artwork changes animation speed; 0% stops it.
-  Uncheck **Command available** to preview a missing signal.
-- Enter a mock condensing saturation temperature to see
-  `SC = saturation temperature - liquid temperature`. Blank means unavailable.
-- Preview the alarm using its selector. No alarm threshold is assumed.
-- Download preview JSON to save the current values. It is not a PASS/FAIL
-  result and is not added to the existing test notebook.
+## Try the layout
 
-These are independent mock controls, not calibrated potentiometer ranges.
-The fan speed and saturation temperature are **manual mock outputs**. Changing
-P3 does not automatically change either: that control logic belongs in Alsmart.
-Animation is illustrative, not measured RPM. It can be paused and respects
-reduced-motion settings.
+The current page is **mock only**, not connected to Alsmart. Enter independent
+values under **Preview controls**. Blank means unavailable. The virtual fan
+follows the entered command: 0% stops it; blank pauses it as unavailable.
+Animation is illustrative, not measured RPM; pause and reduced-motion are supported.
+JSON export saves a preview, not a PASS/FAIL result or V1.0 notebook entry.
 
-## Needed from JP before live fan tests
+Preview units are bar, C and K, not confirmation of the pressure basis or
+calibration. No operating ranges are invented.
 
-1. Register addresses, data types, scaling, units and pressure basis.
-2. Approved high-pressure R513A liquid/bubble-point reference and operating range.
-   The existing low-pressure dew-point table is not extrapolated for subcooling.
-3. Fan setpoint, control law, limits, hysteresis and response time.
-4. Subcooling tolerance and alarm thresholds, delays and reset behaviour.
+## Still needed
 
-Live fan acquisition and acceptance tests are not enabled. The adapter remains
-read-only; no new registers or controller writes have been invented.
+- **JP:** operating ranges, units/pressure basis, control parameters,
+  Modbus addresses/types/scaling and acceptance criteria.
+- **Manish:** connect the agreed read-only telemetry and add validation
+  after those details are supplied.
 
 Fan artwork: [Tyler / Dev3lop on CodePen](https://codepen.io/keamo/pen/WMJvRj),
 adapted under MIT and bundled locally. Open **MIT license** below the fan

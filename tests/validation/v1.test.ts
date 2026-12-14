@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_CRITERIA, type Sample, type Scenario } from '../../src/contract';
+import { DEMO_CRITERIA, referenceTemperature, type Sample, type Scenario } from '../../src/contract';
 import { Simulator } from '../../src/simulator';
 import { Workflow } from '../../src/workflow';
 
@@ -17,6 +17,15 @@ function harness(scenario: Scenario) {
 }
 
 describe('JP V1.0 validation', () => {
+  it('interpolates the supplied absolute-pressure table without extrapolation', () => {
+    expect(referenceTemperature(DEMO_CRITERIA, 2.25)).toBe(-10);
+    expect(referenceTemperature(DEMO_CRITERIA, 2.295)).toBeCloseTo(-9.5, 10);
+    expect(referenceTemperature(DEMO_CRITERIA, 1.52)).toBe(-20);
+    expect(referenceTemperature(DEMO_CRITERIA, 3.83)).toBe(5);
+    expect(() => referenceTemperature(DEMO_CRITERIA, 1.519)).toThrow(/outside/);
+    expect(() => referenceTemperature(DEMO_CRITERIA, 3.831)).toThrow(/outside/);
+  });
+
   it('passes nominal T01 with approximately zero valve command, not the legacy 20-80% band', () => {
     const h = harness('T01');
     h.until(0, 3000);

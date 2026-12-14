@@ -417,10 +417,10 @@ describe('T03 powered-on defrost and recovery', () => {
 });
 
 describe('mock controller', () => {
-  it('uses the provisional mock dew table and -4 C / 2.25 bar(a) baseline', () => {
+  it('uses the supplied R513A table and -4 C / 2.25 bar(a) baseline', () => {
     const sample = new Simulator().sample(epoch);
-    expect(sample).toMatchObject({ T_SUCTION: -4, P_EVAP: 2.25, T_SAT: -10.01 });
-    expect(sample.SH).toBeCloseTo(6.01, 9);
+    expect(sample).toMatchObject({ T_SUCTION: -4, P_EVAP: 2.25, T_SAT: -10, VALVE_CMD: 0 });
+    expect(sample.SH).toBe(6);
   });
   it('does not retrigger a held request, and a fault overrides defrost', () => {
     const sim = new Simulator();

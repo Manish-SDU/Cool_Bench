@@ -210,6 +210,15 @@ export const R513A_DRAFT_POINTS: [number, number][] = [
   [2.337, -9], [2.425, -8], [2.517, -7], [2.611, -6], [2.707, -5], [2.807, -4],
 ];
 
+// Markel's R513A_PT_table.pdf, page 1: use the printed bar(a) column.
+export const R513A_REFERENCE_POINTS: [number, number][] = [
+  [1.52, -20], [1.58, -19], [1.65, -18], [1.71, -17], [1.78, -16],
+  [1.85, -15], [1.93, -14], [2.01, -13], [2.08, -12], [2.17, -11],
+  [2.25, -10], [2.34, -9], [2.42, -8], [2.52, -7], [2.61, -6],
+  [2.71, -5], [2.81, -4], [2.91, -3], [3.01, -2], [3.12, -1],
+  [3.23, 0], [3.35, 1], [3.46, 2], [3.58, 3], [3.70, 4], [3.83, 5],
+];
+
 // Draft values from "COOL-BENCH Test Parameters v0.4" with JP's 17 Nov clarifications.
 // The controller mapping, final acceptance values and approval remain pending.
 // The 20-80 % valve band is carried over from v0.1 until the control law is confirmed.
@@ -228,12 +237,13 @@ export const LEGACY_CRITERIA: Criteria = {
   recovery_hold_ms: 5000, max_sample_age_ms: 2000,
 };
 
-// JP's V1.0 numerical rules. The independent reference is still a mock candidate.
-// Approval stays null until the supplied reference and hardware setup are verified.
+// Reference accepted by JP on 14 December; setup approval remains separate.
 export const DEMO_CRITERIA: Criteria = {
   ...LEGACY_CRITERIA,
   id: 'COOL-BENCH-V1.0-MOCK',
   baseline_id: 'JP V1.0 two-potentiometer criteria (13 Dec 2026)',
+  reference_id: 'Markel R513A_PT_table.pdf p1, bar(a), received 14 Dec 2026',
+  reference_points: R513A_REFERENCE_POINTS,
   pressure_tolerance_bar: 0.05,
   valve_min_pct: 0, valve_max_pct: 100,
   high_sh_increase_k: 4, max_sample_age_ms: 1000,

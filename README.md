@@ -6,8 +6,9 @@ the evidence behind each result.
 
 > **Current status:** JP's V1.0 rules and Marks's read-only live adapter are
 > integrated. Mock practice and software tests work; physical acceptance is
-> still blocked pending Markel's approved R513A table and verification on the
-> actual controller. Live telemetry can be previewed without unlocking tests.
+> Markel's supplied R513A table is configured. Physical acceptance still needs
+> verified controller mapping/build, setup approval and actual controller tests.
+> Live telemetry can be previewed without unlocking tests.
 
 ## App preview
 
@@ -74,12 +75,13 @@ has been specified by JP; the evidence records the observed samples, not an
 invented timing requirement.
 
 JP confirmed this reset approach on 14 December: no additional Alsmart reset
-changes are needed now. He also approved using Markel's prepared R513A table,
-believed to be on Google Drive; the actual file and values still need to be
-obtained and configured.
+changes are needed now. He also approved using Markel's prepared R513A table.
+The supplied [R513A PDF](R513A_PT_table.pdf) is now included and its 26 printed
+**bar(a)** points are configured, with linear interpolation and no extrapolation.
+At 2.25 bar(a), saturation is -10 °C and baseline SH is 6 K.
 
 Historical runs retain their captured draft configuration. New mock runs use
-V1.0 numerical rules with an explicitly unapproved candidate reference.
+V1.0 numerical rules and the supplied table, but their readings remain synthetic.
 
 ## Controller integration
 
@@ -91,13 +93,14 @@ NORMAL recovery; recovery checks the active flag instead.
 
 Before using live acceptance:
 
-1. Obtain Markel's approved R513A absolute pressure-temperature table.
+1. Use the supplied [R513A reference](R513A_PT_table.pdf), already transcribed
+   into the example configuration. Do not use its bar(g) column.
 2. Confirm the adapter mapping, units, pressure basis, controller build,
    heartbeat and the separate fault and defrost signals against Alsmart.
 3. Copy [the example configuration](config/acceptance.example.json) to
-   `config\acceptance.local.json`. Replace the candidate reference points and
-   reference ID, set the verified controller version, then obtain a real
-   approval. Do not approve the example table.
+   `config\acceptance.local.json`. Retain the supplied reference points and ID,
+   set the verified controller version, then obtain real setup approval.
+   Reference approval does not grant hardware or deployed-controller approval.
 4. Obtain hardware approval and perform the physical tests with the team.
 
 With the app running, start the **read-only live publisher**:

@@ -1,7 +1,6 @@
-import { DEMO_CRITERIA, R513A_DRAFT_POINTS, expectedValve, type Criteria, type Sample } from './contract';
+import { DEMO_CRITERIA, expectedValve, type Criteria, type Sample } from './contract';
 
-function saturationFromTable(pressure: number): number {
-  const points = R513A_DRAFT_POINTS;
+function saturationFromTable(pressure: number, points: [number, number][]): number {
   let i = 1;
   while (i < points.length - 1 && pressure > points[i]![0]) i++;
   const [p0, t0] = points[i - 1]!;
@@ -43,7 +42,7 @@ export class Simulator {
     this.previousDefrost = this.defrost;
     if (fault) this.defrostUntil = 0;
     const state = fault ? 'FAULT' : now < this.defrostUntil ? 'DEFROST' : 'NORMAL';
-    const saturation = Math.round(saturationFromTable(this.pressure) * 100) / 100;
+    const saturation = Math.round(saturationFromTable(this.pressure, this.criteria.reference_points) * 100) / 100;
     const sh = this.temperature - saturation;
     const valve = state !== 'NORMAL' ? 0 : this.criteria.v1
       ? expectedValve(sh, this.criteria.v1) : Math.max(0, Math.min(100, 40 + (sh - 6) * 5));

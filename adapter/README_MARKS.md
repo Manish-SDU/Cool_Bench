@@ -29,13 +29,15 @@ history, not unresolved software implementation blockers.
   Confirmation is operator evidence, not proof of sampling the short pulse.
 - Preview is available without approval; live tests remain locked until the
   verified version, approved reference table and approval are configured.
-  Markel's PDF and real-controller acceptance are still pending.
+  The supplied Markel R513A table is now configured; real-controller acceptance
+  and setup approval remain pending.
 
 At 16:52 on December 14, JP explicitly approved operator-confirmed reset and
 confirmed that no additional Alsmart reset changes are needed now. The
 pre-reset FAULT latch check remains mandatory. JP also confirmed that Markel's
-prepared R513A table can be used and believes it is on Google Drive; obtain
-that file before configuring its values. This closes the reset-design question,
+prepared R513A table can be used. The subsequently supplied
+[R513A_PT_table.pdf](../R513A_PT_table.pdf) is now included and its 26 bar(a)
+points are configured with linear interpolation. This closes the reset-design question,
 not the real-controller validation.
 
 The checked-in MDF below predates the new request registers. The additional

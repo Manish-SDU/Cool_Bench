@@ -74,7 +74,12 @@ These clarifications supplement the V1.0 criteria above.
 - Use Markel's R513A pressure-temperature reference table with absolute pressure.
 - Linearly interpolate between table values to calculate saturation temperature.
 - SH_reference = T_suction − T_sat_reference.
-- JP will forward the reference PDF. The table values are not yet included here.
+- The supplied [R513A_PT_table.pdf](../R513A_PT_table.pdf) was received on
+  14 December and its 26 printed bar(a) rows are now configured.
+- The PDF spans -20 to +5 °C (1.52 to 3.83 bar(a)), highlighting -15 to -5 °C
+  as the operating range. At 2.25 bar(a), T_sat = -10 °C and baseline SH = 6 K.
+- Use the printed absolute-pressure values as supplied, not the gauge-pressure
+  column or regenerated higher-precision values. No extrapolation is allowed.
 
 ### Communication and data freshness
 
@@ -120,20 +125,24 @@ This confirms the implemented F01 approach; it is not evidence that the
 physical controller has passed the test.
 
 JP also confirmed that Markel's prepared R513A pressure-temperature table can
-be used and believes it is on Google Drive. The actual table/file still needs
-to be obtained and checked before its points are loaded into the acceptance
-configuration. The locally supplied thermodynamics PDF discusses the older
-R-410A concept and is not the R513A reference.
+be used and believed it was on Google Drive. The PDF was subsequently supplied,
+checked and configured. The locally supplied thermodynamics PDF discusses the
+older R-410A concept and is not the R513A reference.
+
+The supplied PDF identifies its source as CoolProp `R513A.mix` dew-point
+pressure and instructs linear interpolation. Its SHA-256 is
+`462df6051946c76bcba9f10224440fd73d19a1fc9719d19f866511fad480fb8f`.
+All 26 bar(a) points were compared exactly with the example configuration and
+TypeScript reference. The PDF is retained in the repository as provenance.
 
 ## Implementation and remaining acceptance work (14 December)
 
-Obtain Markel's reference PDF and its table values before using them for
-acceptance. Confirm the defrost entry timing origin and signal mapping against
+The reference-file requirement is resolved. Confirm the defrost entry timing origin and signal mapping against
 the deployed controller and retain timed traces through defrost and recovery.
 Do not silently substitute the candidate mock table for the approved reference.
 
 The current app implements these V1.0 numerical rules. New mock runs use them
-with a clearly unapproved candidate reference; live tests stay locked until an
+with the supplied reference table but synthetic readings; live tests stay locked until an
 approved local configuration is provided. Historical evidence retains its
 original configuration, including earlier v0.4 draft limits.
 

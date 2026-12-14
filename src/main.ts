@@ -57,7 +57,6 @@ app.innerHTML = `
     </section>
 
     <div id="notice" class="notice" role="status">${hostedDemo ? 'Opening this browser’s practice notebook...' : 'Connecting to the local evidence service...'}</div>
-    ${hostedDemo ? '<div id="demo-notice" class="demo-notice" role="note"><span>Mock only</span><button id="dismiss-demo-notice" class="text-button" type="button" aria-label="Dismiss mock notice">&times;</button></div>' : ''}
     <button id="reconnect" data-guide-target="connection" class="secondary-button" type="button" hidden>${hostedDemo ? 'Retry browser storage' : 'Reconnect service'}</button>
 
     <section id="scenarios" class="section" aria-labelledby="tests-title">
@@ -133,7 +132,6 @@ app.innerHTML = `
 
 element('open-help').onclick = () => element<HTMLDialogElement>('help-dialog').showModal();
 element('close-help').onclick = () => element<HTMLDialogElement>('help-dialog').close();
-if (hostedDemo) element('dismiss-demo-notice').onclick = () => { element('demo-notice').hidden = true; };
 const simulationPanel = element<HTMLElement>('simulation-panel');
 const workspace = element<HTMLElement>('workbench').querySelector<HTMLElement>('.workspace')!;
 const openSimulations = element<HTMLButtonElement>('open-simulations');

@@ -4,18 +4,24 @@
 [Download Windows app](https://github.com/Manish-SDU/Cool_Bench/releases/latest)
 (team access).
 
-## Use on Windows
+## Mechatronics team: download and test
 
-Install **Python 3.11+**, download and extract the ZIP, then open
-`COOL-BENCH.cmd`:
+1. Install **Python 3.11+**. No Node.js needed for the download.
+2. Open **Download Windows app** above and sign in to GitHub. Under **Assets**,
+   download **COOL-BENCH-Windows.zip** and extract it. Ask Manish for repository
+   access if the page is unavailable.
+3. Open `COOL-BENCH.cmd`, choose **1**, and keep the window open.
+   The app opens at <http://127.0.0.1:8765>.
+4. First try **Mock practice**: enter your name, select **T01**, press **Start**
+   and follow the instructions. Refresh afterwards to check the result was saved.
+5. For the real bench, open a second `COOL-BENCH.cmd`: choose **2** once for
+   adapter setup (internet required), then **3** and enter the controller IP
+   confirmed by Marks. Select **Live controller**. Live tests need approved
+   local settings; follow the [bench setup steps](docs/bench-guide.md).
+6. Run **T01, T02, T03 and F01** as prompted. Export **JSON and samples CSV**
+   and send them to Matúš/the test team. Stop both terminals with `Ctrl+C`.
 
-- **1:** Start the app at <http://127.0.0.1:8765>.
-- **2:** Set up the adapter once.
-- **3:** Start the adapter in a second window; enter the controller IP.
-
-Choose a test and follow the instructions. Stop with `Ctrl+C`.
-Live tests need approved local settings. The online demo is mock only;
-its results stay in your browser. Export JSON/CSV to share results.
+The online demo is mock only; its results stay in your browser.
 
 ## Run from source
 

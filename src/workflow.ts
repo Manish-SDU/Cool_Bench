@@ -23,7 +23,7 @@ export class Workflow {
     this.progressService = new TestProgressService(scenario, mapTestValidationSettings(config, mode), now);
     this.setupInstruction = `Set suction temperature to ${config.target_temperature_c} C and pressure to ${config.target_pressure_bar} bar(a). Keep requests off, sensors valid, state NORMAL and no alarm.`;
     this.run = {
-      run_id: id, scenario, mode, operator: operator.trim(), workflow_version: '1.2.0',
+      run_id: id, scenario, mode, operator: operator.trim(), workflow_version: '2.0.0',
       started_at: new Date(now).toISOString(), ended_at: null, status: 'RUNNING',
       reason: this.setupInstruction, official_acceptance: false,
       config, checks: [], events: [], samples: [],
@@ -65,6 +65,12 @@ export class Workflow {
     this.applyProgress(this.progressService.cancel(), now);
   }
 
+  confirmManualReset(now: number): void {
+    if (this.run.status !== 'RUNNING') throw new Error('No running fault recovery test.');
+    this.progressService.confirmManualReset(now);
+    this.event(now, 'Operator confirms performing manual reset. Reset pulse was not independently observed.');
+  }
+
   tick(now: number): void {
     if (this.run.status !== 'RUNNING') return;
     this.applyProgress(this.progressService.tick(now), now);
@@ -98,8 +104,10 @@ export class Workflow {
     if (progress.stage === 'SETUP') message = this.setupInstruction;
     if (stage === 'STIMULUS') {
       message = this.run.scenario === 'T02'
-        ? `Increase suction temperature by at least ${this.run.config.high_temperature_step_c} C. Keep pressure fixed.`
-        : 'Press the defrost request once. Expect DEFROST with a 0% valve command and continuous telemetry.';
+        ? this.run.config.v1 ? 'Set suction temperature to +1 C +/- 0.5 C. Keep pressure fixed.'
+          : `Increase suction temperature by at least ${this.run.config.high_temperature_step_c} C. Keep pressure fixed.`
+        : this.run.scenario === 'F01' ? 'Apply the sensor fault. After FAULT is observed, remove the fault without resetting.'
+          : 'Press the defrost request once. Expect DEFROST with a 0% valve command and continuous telemetry.';
     }
     if (stage !== this.stage) this.move(stage, now, message);
     else this.run.reason = message;

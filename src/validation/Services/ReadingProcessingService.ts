@@ -43,6 +43,18 @@ export class ReadingProcessingService implements IReadingProcessingService {
 
         const values: RawReading = { ...reading as RawReading };
         const isDefrost = values.STATE === "DEFROST";
+        for (const field of ["DEFROST_ACTIVE", "RESET_REQUEST"] as const) {
+            if (values[field] !== undefined) {
+                if (values[field] !== null && typeof values[field] !== "boolean") errors.push(`${field} must be true, false or null.`);
+                else sample[field] = values[field];
+            }
+        }
+        if (values.HEARTBEAT !== undefined) {
+            const heartbeat = values.HEARTBEAT;
+            if (heartbeat !== null && (typeof heartbeat !== "number" || !Number.isInteger(heartbeat) || heartbeat < 0 || heartbeat > 65535)) {
+                errors.push("HEARTBEAT must be a 16-bit unsigned counter or null.");
+            } else sample.HEARTBEAT = heartbeat;
+        }
 
         if (Object.hasOwn(values, "sample_received_at")) {
             const timestamp = values.sample_received_at;

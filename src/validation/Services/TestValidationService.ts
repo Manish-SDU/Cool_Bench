@@ -5,6 +5,7 @@ import type { TestValidationResult } from "../Types/TestValidationResult.js";
 import type { TestValidationSettings } from "../Types/TestValidationSettings.js";
 import type { ValidControllerSample } from "../Types/ValidControllerSample.js";
 import { ReadingProcessingService } from "./ReadingProcessingService.js";
+import { expectedValve } from "../../contract.js";
 
 export class TestValidationService implements ITestValidationService {
     private readonly settings: TestValidationSettings;
@@ -14,12 +15,25 @@ export class TestValidationService implements ITestValidationService {
         this.settings = structuredClone(settings);
     }
 
-    checkReadings(readings: ControllerSample[]): TestValidationResult {
+    checkReadings(readings: ControllerSample[], intentionalSensorFault = false): TestValidationResult {
+        const checks: TestValidationCheck[] = [];
+        const errors = this.getInputErrors(readings, 1, checks, intentionalSensorFault);
+        if (errors.length > 0) return { verdict: "ERROR", reasons: errors, checks };
+        const failures = intentionalSensorFault ? [] : this.getControllerStatusFailures(readings as ValidControllerSample[], checks);
+        return { verdict: failures.length === 0 ? "PASS" : "FAIL", reasons: failures, checks };
+    }
+
+    validateRecovery(readings: ControllerSample[]): TestValidationResult {
         const checks: TestValidationCheck[] = [];
         const errors = this.getInputErrors(readings, 1, checks);
-        if (errors.length > 0) return { verdict: "ERROR", reasons: errors, checks };
-        const failures = this.getControllerStatusFailures(readings as ValidControllerSample[], checks);
-        return { verdict: failures.length === 0 ? "PASS" : "FAIL", reasons: failures, checks };
+        if (errors.length) return { verdict: "ERROR", reasons: errors, checks };
+        const samples = readings as ValidControllerSample[];
+        const failures = this.getControllerStatusFailures(samples, checks);
+        failures.push(...this.getCalculationFailures(samples, checks), ...this.getRegulationFailures(samples, checks, "Recovery"));
+        failures.push(...this.addCheck(checks, "Recovery NORMAL state",
+            samples.some(sample => sample.STATE !== "NORMAL" || sample.DEFROST_ACTIVE !== false)
+                ? ["Recovery requires NORMAL and inactive defrost."] : [], "NORMAL with inactive defrost."));
+        return { verdict: failures.length ? "FAIL" : "PASS", reasons: failures, checks };
     }
 
     validateNormalSuperheat(readings: ControllerSample[]): TestValidationResult {
@@ -59,8 +73,7 @@ export class TestValidationService implements ITestValidationService {
         let changeIndex = -1;
         for (const [index, reading] of samples.entries()) {
             if (index <= (baselineEndIndex ?? 0)) continue;
-            const temperatureIncrease = reading.T_SUCTION - first.T_SUCTION;
-            if (temperatureIncrease >= rules.minimumTemperatureIncreaseKelvin) {
+            if (this.hasHighTemperature(reading, first)) {
                 changeIndex = index;
                 break;
             }
@@ -89,16 +102,23 @@ export class TestValidationService implements ITestValidationService {
         const changeTime = changedReading.recordedAtMilliseconds;
         const stimulusErrors: string[] = [];
         for (const reading of changedReadings) {
-            if (reading.T_SUCTION - first.T_SUCTION < rules.minimumTemperatureIncreaseKelvin) {
+            if (!this.hasHighTemperature(reading, first)) {
                 stimulusErrors.push("Keep the increased temperature in place while observing the response.");
                 break;
             }
         }
         setupErrors.push(...this.addCheck(checks, "Temperature increase maintained", stimulusErrors, "The accepted temperature increase remained in place during response observation."));
-        if (setupErrors.length > 0) return { verdict: "ERROR", reasons: setupErrors, checks };
+        if (this.settings.v1) {
+            const pressures = samples.map(reading => reading.P_EVAP);
+            setupErrors.push(...this.addCheck(checks, "T02 pressure variation",
+                Math.max(...pressures) - Math.min(...pressures) > this.settings.v1.high_pressure_variation_bar + 1e-9
+                    ? ["Pressure variation exceeded the T02 limit."] : [], "Pressure stayed within its peak-to-peak limit."));
+        }
+        if (setupErrors.length > 0) return { verdict: this.settings.v1 ? "FAIL" : "ERROR", reasons: setupErrors, checks };
 
         const failures = this.getCalculationFailures(samples, checks);
         failures.push(...this.getNormalBehaviourFailures(baseline, checks));
+        if (this.settings.v1) failures.push(...this.getRegulationFailures(changedReadings, checks, "T02"));
         const stateFailures: string[] = [];
         for (const reading of changedReadings) {
             if (reading.STATE !== "NORMAL" || reading.DEFROST_REQUEST) {
@@ -215,8 +235,9 @@ export class TestValidationService implements ITestValidationService {
             const expected = index >= defrostIndex && index < recoveryIndex ? "DEFROST" : "NORMAL";
             return reading.STATE === expected ? [] : [`Reading ${index + 1}: expected ${expected}.`];
         });
+        const closedTolerance = this.settings.v1?.closed_valve_tolerance_pct ?? 0;
         const commandFailures = samples.slice(defrostIndex, recoveryIndex).flatMap((reading, index) =>
-            reading.VALVE_CMD === 0 ? [] : [`DEFROST reading ${index + 1}: valve command must be 0%.`],
+            Math.abs(reading.VALVE_CMD) <= closedTolerance ? [] : [`DEFROST reading ${index + 1}: valve command must be 0% +/- ${closedTolerance} percentage points.`],
         );
         this.addCheck(checks, "Defrost state sequence", sequenceFailures, "Observed NORMAL, one DEFROST interval, then NORMAL.");
         this.addCheck(checks, "Defrost valve command", commandFailures, "Every observed DEFROST valve command is 0%.");
@@ -230,7 +251,14 @@ export class TestValidationService implements ITestValidationService {
         this.addCheck(checks, "No repeated cycle after recovery", repeatedCycleFailures, "No new DEFROST state was observed during recovery.");
         const calculationFailures = this.getCalculationFailures([...baseline, ...recovery], checks);
         const baselineFailures = this.getNormalBehaviourFailures(baseline, checks);
-        const recoveryFailures = this.getNormalBehaviourFailures(recovery, checks, "Recovery", false);
+        const recoveryFailures = this.settings.v1
+            ? this.getRegulationFailures(recovery, checks, "Recovery")
+            : this.getNormalBehaviourFailures(recovery, checks, "Recovery", false);
+        if (this.settings.v1) {
+            recoveryFailures.push(...this.addCheck(checks, "Recovery defrost inactive",
+                recovery.some(reading => reading.DEFROST_ACTIVE !== false) ? ["The defrost active flag must be false during recovery."] : [],
+                "The defrost active flag is false. The latched request is recorded separately."));
+        }
         const failures = [
             ...entryFailures,
             ...durationFailures,
@@ -255,6 +283,7 @@ export class TestValidationService implements ITestValidationService {
         readings: ControllerSample[],
         minimumReadingCount: number,
         checks: TestValidationCheck[],
+        intentionalSensorFault = false,
     ): string[] {
         if (readings.length === 0) {
             return this.addCheck(checks, "Readings available", ["No controller readings received."], "");
@@ -289,11 +318,24 @@ export class TestValidationService implements ITestValidationService {
         const ageErrors: string[] = [];
         const referenceErrors: string[] = [];
         const sequenceErrors: string[] = [];
+        let lastHeartbeat = samples[0]?.HEARTBEAT;
+        let heartbeatChangedAt = samples[0]?.recordedAtMilliseconds ?? 0;
         for (const [index, reading] of samples.entries()) {
             if (reading.transport_quality !== this.settings.expectedQuality) {
                 qualityErrors.push(`Reading ${index + 1}: transport quality is ${reading.transport_quality}; expected ${this.settings.expectedQuality}.`);
             }
-            if (!reading.SENSOR_VALID) sensorErrors.push(`Reading ${index + 1}: sensor readings are marked invalid.`);
+            if (!reading.SENSOR_VALID && !intentionalSensorFault) sensorErrors.push(`Reading ${index + 1}: sensor readings are marked invalid.`);
+            if (this.settings.v1) {
+                if (!Number.isInteger(reading.HEARTBEAT) || reading.HEARTBEAT === null || reading.HEARTBEAT === undefined ||
+                    reading.HEARTBEAT < 0 || reading.HEARTBEAT > 65535) qualityErrors.push(`Reading ${index + 1}: missing or invalid heartbeat.`);
+                if (typeof reading.DEFROST_ACTIVE !== "boolean") qualityErrors.push(`Reading ${index + 1}: missing defrost active flag.`);
+                if (reading.HEARTBEAT !== lastHeartbeat) {
+                    lastHeartbeat = reading.HEARTBEAT;
+                    heartbeatChangedAt = reading.recordedAtMilliseconds;
+                } else if (reading.recordedAtMilliseconds - heartbeatChangedAt > this.settings.maximumReadingAgeMilliseconds) {
+                    qualityErrors.push(`Reading ${index + 1}: heartbeat stopped updating.`);
+                }
+            }
             if (reading.APP_VERSION !== this.settings.expectedControllerAppVersion) {
                 versionErrors.push(`Reading ${index + 1}: controller version is ${reading.APP_VERSION}; expected ${this.settings.expectedControllerAppVersion}.`);
             }
@@ -311,7 +353,9 @@ export class TestValidationService implements ITestValidationService {
         }
         this.addCheck(checks, "Reading count", countErrors, "Enough readings were supplied for this validation step.");
         this.addCheck(checks, "Connection quality", qualityErrors, `Readings use the required ${this.settings.expectedQuality} quality.`);
-        this.addCheck(checks, "Sensor validity", sensorErrors, "The controller marks the required sensor readings valid.");
+        this.addCheck(checks, intentionalSensorFault ? "Intentional fault input" : "Sensor validity", sensorErrors,
+            intentionalSensorFault ? "Sensor validity may be false only while intentionally testing the fault latch; transport data must remain valid."
+                : "The controller marks the required sensor readings valid.");
         this.addCheck(checks, "Controller application version", versionErrors, `Readings match ${this.settings.expectedControllerAppVersion}.`);
         this.addCheck(checks, "Reading freshness", ageErrors, "Readings were fresh when collected.");
         this.addCheck(checks, "Reference table coverage", referenceErrors, "Pressure values are covered by the independent reference table.");
@@ -329,6 +373,9 @@ export class TestValidationService implements ITestValidationService {
             if (reading.FAULT_REQUEST) switchFailures.push(`Reading ${index + 1}: the fault switch is active during a guided non-fault test.`);
             if (reading.STATE === "FAULT") stateFailures.push(`Reading ${index + 1}: the controller entered FAULT during a guided non-fault test.`);
             if (reading.VALVE_CMD < 0 || reading.VALVE_CMD > 100) valveFailures.push(`Reading ${index + 1}: valve command must be between 0 and 100 percent.`);
+            if (this.settings.v1 && reading.DEFROST_ACTIVE !== (reading.STATE === "DEFROST")) {
+                stateFailures.push(`Reading ${index + 1}: defrost active flag disagrees with state.`);
+            }
         }
         this.addCheck(checks, "Alarms inactive", alarmFailures, "No alarm is active during the guided test.");
         this.addCheck(checks, "Fault switch inactive", switchFailures, "The fault switch is not active during the guided test.");
@@ -390,7 +437,35 @@ export class TestValidationService implements ITestValidationService {
         if (requireReleasedButton) this.addCheck(checks, `${prefix} defrost request released`, requestFailures, "No defrost request is active during the baseline.");
         this.addCheck(checks, `${prefix} superheat band`, superheatFailures, `Reported superheat is within ${normal.minimumSuperheatKelvin}-${normal.maximumSuperheatKelvin} K.`);
         this.addCheck(checks, `${prefix} valve command`, valveFailures, `Valve commands are within ${normal.minimumValveOpeningPercent}-${normal.maximumValveOpeningPercent} percent.`);
+        if (this.settings.v1) {
+            valveFailures.push(...this.getRegulationFailures(readings, checks, prefix));
+            const superheats = readings.map(reading => reading.SH ?? NaN);
+            const valves = readings.map(reading => reading.VALVE_CMD);
+            valveFailures.push(...this.addCheck(checks, `${prefix} stability`,
+                Math.max(...superheats) - Math.min(...superheats) > this.settings.v1.normal_sh_variation_k + 1e-9 ||
+                Math.max(...valves) - Math.min(...valves) > this.settings.v1.normal_valve_variation_pct + 1e-9
+                    ? ["Normal superheat or valve peak-to-peak variation exceeded its stability limit."] : [],
+                "Superheat and valve command remained within the peak-to-peak stability limits."));
+        }
         return [...stateFailures, ...requestFailures, ...superheatFailures, ...valveFailures];
+    }
+
+    private hasHighTemperature(reading: ValidControllerSample, baseline: ValidControllerSample): boolean {
+        const initial = this.settings.initialConditions;
+        return this.settings.v1
+            ? Math.abs(reading.T_SUCTION - (initial.temperatureCelsius + this.settings.highSuperheat.minimumTemperatureIncreaseKelvin)) <= initial.temperatureToleranceCelsius + 1e-9
+            : reading.T_SUCTION - baseline.T_SUCTION >= this.settings.highSuperheat.minimumTemperatureIncreaseKelvin;
+    }
+
+    private getRegulationFailures(readings: ValidControllerSample[], checks: TestValidationCheck[], prefix: string): string[] {
+        const rules = this.settings.v1;
+        if (!rules) return [];
+        return this.addCheck(checks, `${prefix} proportional valve regulation`, readings.flatMap((reading, index) => {
+            if (reading.SH === null) return [`Reading ${index + 1}: superheat is unavailable for valve regulation.`];
+            const expected = expectedValve(reading.SH, rules);
+            return Math.abs(reading.VALVE_CMD - expected) <= rules.valve_tolerance_pct + 1e-9 ? []
+                : [`Reading ${index + 1}: valve command ${reading.VALVE_CMD}% differs from expected ${expected}% by more than ${rules.valve_tolerance_pct} percentage points.`];
+        }), "Valve command follows the proportional law using actual reported superheat.");
     }
 
     private getCalculationFailures(readings: ValidControllerSample[], checks: TestValidationCheck[]): string[] {
@@ -451,6 +526,12 @@ export class TestValidationService implements ITestValidationService {
         }
         if (typeof settings.expectedControllerAppVersion !== "string" || !settings.expectedControllerAppVersion.trim()) {
             return ["The expected controller application version is required."];
+        }
+        if (settings.v1 && ([
+            "valve_gain_pct_per_k", "valve_setpoint_k", "valve_tolerance_pct", "closed_valve_tolerance_pct",
+            "normal_sh_variation_k", "normal_valve_variation_pct", "high_pressure_variation_bar",
+        ] as const).some(key => !Number.isFinite(settings.v1![key]) || settings.v1![key] < 0)) {
+            return ["V1 regulation and stability limits must be finite nonnegative numbers."];
         }
         const initial = settings.initialConditions;
         const normal = settings.normalSuperheat;

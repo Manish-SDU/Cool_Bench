@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_CRITERIA, parseCriteria, parseSample, referenceTemperature, type Mode, type Sample, type Scenario } from '../src/contract';
+import { LEGACY_CRITERIA as DEMO_CRITERIA, parseCriteria, parseSample, referenceTemperature, type Mode, type Sample, type Scenario } from '../src/contract';
 import { Simulator } from '../src/simulator';
 import { Workflow } from '../src/workflow';
 import { samplesCsv } from '../src/evidence';
@@ -12,7 +12,7 @@ const DEFROST_END = STEP + DEMO_CRITERIA.defrost_duration_ms;
 const PASS_AT = DEFROST_END + DEMO_CRITERIA.recovery_hold_ms;
 
 function harness(scenario: Scenario = 'T01', mode: Mode = 'MOCK') {
-  const simulator = new Simulator();
+  const simulator = new Simulator(DEMO_CRITERIA);
   const config = structuredClone(DEMO_CRITERIA);
   if (mode === 'LIVE') config.approval = { approved_by: 'Test fixture', approved_at: new Date(epoch).toISOString() };
   const workflow = new Workflow(scenario, mode, 'Manish', config, epoch, 'test-id');
@@ -268,7 +268,7 @@ describe('T03 powered-on defrost and recovery', () => {
     const defrostSamples = h.workflow.run.samples.filter(sample => sample.STATE === 'DEFROST');
     expect(defrostSamples).toHaveLength(DEMO_CRITERIA.defrost_duration_ms / 250);
     expect(defrostSamples.every(sample => sample.VALVE_CMD === 0)).toBe(true);
-    expect(h.workflow.run.workflow_version).toBe('1.2.0');
+    expect(h.workflow.run.workflow_version).toBe('2.0.0');
     expect(h.workflow.run.samples.at(-1)).toMatchObject({ STATE: 'NORMAL', DEFROST_REQUEST: true });
   });
   it('also passes when the request is a short pulse', () => {
@@ -458,7 +458,7 @@ describe('mock controller', () => {
       const h = harness();
       h.feed(0, { T_SUCTION: 3, P_EVAP: 3, T_SAT: -5, SH: null, VALVE_CMD: 40 });
       const csv = samplesCsv(h.workflow.run);
-      expect(csv.split('\r\n')[0]).toBe('sample_received_at,transport_quality,T_SUCTION,P_EVAP,T_SAT,SH,VALVE_CMD,STATE,DEFROST_REQUEST,FAULT_REQUEST,SENSOR_VALID,ALARM_ACTIVE,SMV_POS,SMV_ENABLED,SMV_CONFIG_ERROR,PHYSICAL_SENSOR_VALID,SIMULATION_MODE,APP_VERSION');
+      expect(csv.split('\r\n')[0]).toBe('sample_received_at,transport_quality,T_SUCTION,P_EVAP,T_SAT,SH,VALVE_CMD,STATE,DEFROST_REQUEST,FAULT_REQUEST,SENSOR_VALID,ALARM_ACTIVE,SMV_POS,SMV_ENABLED,SMV_CONFIG_ERROR,PHYSICAL_SENSOR_VALID,SIMULATION_MODE,APP_VERSION,DEFROST_ACTIVE,RESET_REQUEST,HEARTBEAT');
       expect(csv).toContain('"3","3","-5","","40"');
       expect(csv).toContain('"NORMAL","false","false","true","false"');
     });

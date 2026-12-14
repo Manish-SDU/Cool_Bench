@@ -36,6 +36,13 @@ def validate_sample(sample: Any) -> None:
     for key in ("SMV_ENABLED", "SMV_CONFIG_ERROR", "PHYSICAL_SENSOR_VALID", "SIMULATION_MODE"):
         if key not in sample or (sample[key] is not None and not isinstance(sample[key], bool)):
             raise ValueError(f"Expected boolean or null {key}.")
+    for key in ("DEFROST_ACTIVE", "RESET_REQUEST"):
+        if key in sample and sample[key] is not None and not isinstance(sample[key], bool):
+            raise ValueError(f"Expected boolean or null {key}.")
+    if "HEARTBEAT" in sample and sample["HEARTBEAT"] is not None:
+        heartbeat = sample["HEARTBEAT"]
+        if isinstance(heartbeat, bool) or not isinstance(heartbeat, int) or not 0 <= heartbeat <= 65535:
+            raise ValueError("HEARTBEAT must be a 16-bit unsigned counter or null.")
     if sample.get("STATE") not in {"INIT", "NORMAL", "DEFROST", "FAULT"}:
         raise ValueError("Map STATE to INIT/NORMAL/DEFROST/FAULT before publishing.")
     if sample.get("transport_quality") not in {"MOCK", "LIVE_VALID", "STALE", "DISCONNECTED"}:

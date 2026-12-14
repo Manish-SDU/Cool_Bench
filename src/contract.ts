@@ -1,4 +1,4 @@
-export type Scenario = 'T01' | 'T02' | 'T03';
+export type Scenario = 'T01' | 'T02' | 'T03' | 'F01';
 export type Mode = 'MOCK' | 'LIVE';
 export type State = 'INIT' | 'NORMAL' | 'DEFROST' | 'FAULT';
 export type Quality = 'MOCK' | 'LIVE_VALID' | 'STALE' | 'DISCONNECTED';
@@ -23,6 +23,19 @@ export interface Sample {
   PHYSICAL_SENSOR_VALID: boolean | null;
   SIMULATION_MODE: boolean | null;
   APP_VERSION: string;
+  DEFROST_ACTIVE?: boolean | null;
+  RESET_REQUEST?: boolean | null;
+  HEARTBEAT?: number | null;
+}
+
+export interface V1Rules {
+  valve_gain_pct_per_k: number;
+  valve_setpoint_k: number;
+  valve_tolerance_pct: number;
+  closed_valve_tolerance_pct: number;
+  normal_sh_variation_k: number;
+  normal_valve_variation_pct: number;
+  high_pressure_variation_bar: number;
 }
 
 export interface Criteria {
@@ -53,6 +66,7 @@ export interface Criteria {
   defrost_tolerance_ms: number;
   recovery_hold_ms: number;
   max_sample_age_ms: number;
+  v1?: V1Rules;
 }
 
 export interface Check {
@@ -100,6 +114,13 @@ function assertSample(value: unknown): asserts value is Sample {
   for (const key of ['SMV_ENABLED', 'SMV_CONFIG_ERROR', 'PHYSICAL_SENSOR_VALID', 'SIMULATION_MODE']) {
     if (value[key] !== null && typeof value[key] !== 'boolean') throw new Error(`Expected boolean or null ${key}.`);
   }
+  for (const key of ['DEFROST_ACTIVE', 'RESET_REQUEST']) {
+    if (value[key] !== undefined && value[key] !== null && typeof value[key] !== 'boolean') throw new Error(`Expected boolean or null ${key}.`);
+  }
+  if (value.HEARTBEAT !== undefined && value.HEARTBEAT !== null &&
+      (typeof value.HEARTBEAT !== 'number' || !Number.isInteger(value.HEARTBEAT) || value.HEARTBEAT < 0 || value.HEARTBEAT > 65535)) {
+    throw new Error('HEARTBEAT must be a 16-bit unsigned counter or null.');
+  }
   if (!states.some(state => state === value.STATE)) throw new Error('Unknown STATE; map raw controller codes first.');
   if (!qualities.some(quality => quality === value.transport_quality)) throw new Error('Unknown transport_quality.');
   if (typeof value.sample_received_at !== 'string' ||
@@ -142,6 +163,16 @@ function assertCriteria(value: unknown): asserts value is Criteria {
       typeof value.approval.approved_at !== 'string' || !Number.isFinite(Date.parse(value.approval.approved_at)))) {
     throw new Error('Approval requires a named approver and date.');
   }
+  if (value.v1 !== undefined) {
+    if (!isRecord(value.v1)) throw new Error('V1 validation rules must be an object.');
+    for (const key of ['valve_gain_pct_per_k', 'valve_setpoint_k', 'valve_tolerance_pct',
+      'closed_valve_tolerance_pct', 'normal_sh_variation_k', 'normal_valve_variation_pct', 'high_pressure_variation_bar']) {
+      if (typeof value.v1[key] !== 'number' || !Number.isFinite(value.v1[key]) || value.v1[key] < 0) {
+        throw new Error(`Invalid V1 configuration ${key}.`);
+      }
+    }
+    if (typeof value.v1.valve_gain_pct_per_k !== 'number' || value.v1.valve_gain_pct_per_k <= 0) throw new Error('Valve gain must be positive.');
+  }
 }
 
 export function parseCriteria(value: unknown): Criteria {
@@ -183,7 +214,7 @@ export const R513A_DRAFT_POINTS: [number, number][] = [
 // The controller mapping, final acceptance values and approval remain pending.
 // The 20-80 % valve band is carried over from v0.1 until the control law is confirmed.
 // Unapproved: approval stays null, so live mode remains locked.
-export const DEMO_CRITERIA: Criteria = {
+export const LEGACY_CRITERIA: Criteria = {
   id: 'TEST-PARAMS-v0.4-T03-POWERED-ON-DRAFT', baseline_id: 'Test Parameters v0.4 + JP controller/T03 clarification (17 Nov 2026); acceptance pending', approval: null,
   controller_app_version: 'synthetic-demo-1',
   reference_id: 'Candidate R513A dew-point mock reference; revised table and acceptance approval pending',
@@ -196,3 +227,23 @@ export const DEMO_CRITERIA: Criteria = {
   defrost_duration_ms: 35000, defrost_tolerance_ms: 2000,
   recovery_hold_ms: 5000, max_sample_age_ms: 2000,
 };
+
+// JP's V1.0 numerical rules. The independent reference is still a mock candidate.
+// Approval stays null until the supplied reference and hardware setup are verified.
+export const DEMO_CRITERIA: Criteria = {
+  ...LEGACY_CRITERIA,
+  id: 'COOL-BENCH-V1.0-MOCK',
+  baseline_id: 'JP V1.0 two-potentiometer criteria (13 Dec 2026)',
+  pressure_tolerance_bar: 0.05,
+  valve_min_pct: 0, valve_max_pct: 100,
+  high_sh_increase_k: 4, max_sample_age_ms: 1000,
+  v1: {
+    valve_gain_pct_per_k: 10, valve_setpoint_k: 6, valve_tolerance_pct: 2,
+    closed_valve_tolerance_pct: 0.5, normal_sh_variation_k: 0.5,
+    normal_valve_variation_pct: 3, high_pressure_variation_bar: 0.05,
+  },
+};
+
+export function expectedValve(superheat: number, rules: V1Rules): number {
+  return Math.max(0, Math.min(100, rules.valve_gain_pct_per_k * (superheat - rules.valve_setpoint_k)));
+}

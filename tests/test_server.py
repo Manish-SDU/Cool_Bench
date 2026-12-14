@@ -294,6 +294,15 @@ class SQLiteTests(StoreTestCase):
 
 
 class TelemetryTests(unittest.TestCase):
+    def test_request_flags_and_heartbeat_are_preserved_and_strictly_typed(self):
+        value = {**sample(), "DEFROST_ACTIVE": False, "RESET_REQUEST": True, "HEARTBEAT": 65535}
+        validate_sample(value)
+        validate_sample({**value, "HEARTBEAT": 0})
+        for key, bad in (("DEFROST_ACTIVE", 1), ("RESET_REQUEST", "false"),
+                         ("HEARTBEAT", True), ("HEARTBEAT", -1), ("HEARTBEAT", 65536), ("HEARTBEAT", 0.5)):
+            with self.subTest(key=key, bad=bad), self.assertRaises(ValueError):
+                validate_sample({**value, key: bad})
+
     def test_valid_nulls_and_unknown_values(self):
         value = sample()
         validate_sample(value)
@@ -348,6 +357,25 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(json.loads(self.request("/api/runs")[1])[0]["run_id"], value["run_id"])
         self.assertEqual(json.loads(self.request("/api/runs/" + value["run_id"])[1]), value)
         self.assertEqual(self.request("/api/runs/" + value["run_id"] + "/abort", {})[0], 200)
+
+    def test_fault_reset_confirmation_and_new_telemetry_survive_save_and_reload(self):
+        from adapter.marks_adapter import normalize, publish
+        raw = {
+            "state": 3, "t_suction": -4, "p_evap": 2.25, "t_sat": -10, "sh": 6,
+            "valve": 0, "fault_request": False, "defrost_request": True, "reset_request": False,
+            "defrost": False, "heartbeat": 0, "sensor_ok": True, "alarm": True,
+            "app_version": "7.8.0.0",
+        }
+        telemetry = normalize(raw, "LIVE_VALID")
+        publish(telemetry, self.url + "/api/telemetry")
+        self.assertEqual(json.loads(self.request("/api/telemetry")[1]), telemetry)
+        value = run()
+        value.update(scenario="F01", workflow_version="2.0.0", samples=[telemetry],
+                     status="PASS", ended_at="2026-10-23T10:00:10+00:00",
+                     events=[{"at": value["started_at"], "stage": "RESET",
+                              "message": "Operator confirms manual reset; pulse not independently observed."}])
+        self.assertEqual(self.request("/api/runs", value)[0], 200)
+        self.assertEqual(Store(self.server.store.database.parent).get(value["run_id"])["events"], value["events"])
 
     def test_bad_adapter_update_invalidates_old_cached_packet(self):
         self.request("/api/telemetry", sample())

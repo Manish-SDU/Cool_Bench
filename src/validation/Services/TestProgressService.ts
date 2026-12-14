@@ -23,13 +23,17 @@ export class TestProgressService implements ITestProgressService {
     private testStartIndex: number | null = null;
     private baselineEndIndex: number | null = null;
     private result: TestValidationResult | null = null;
+    private lastHeartbeat: number | null = null;
+    private heartbeatChangedAt: number | null = null;
+    private manualResetConfirmed = false;
 
     constructor(
         private readonly scenario: TestScenario,
         settings: TestValidationSettings,
         private readonly startedAtMilliseconds = Date.now(),
     ) {
-        if (!["T01", "T02", "T03"].includes(scenario)) throw new Error("Unknown test scenario.");
+        if (!["T01", "T02", "T03", "F01"].includes(scenario)) throw new Error("Unknown test scenario.");
+        if (scenario === "F01" && !settings.v1) throw new Error("Fault recovery requires V1 criteria.");
         if (!Number.isFinite(startedAtMilliseconds)) throw new Error("The test start time must be finite.");
         this.settings = structuredClone(settings);
         this.validator = new TestValidationService(this.settings);
@@ -43,13 +47,24 @@ export class TestProgressService implements ITestProgressService {
         this.readings.push(sample);
         const previous = this.previous;
         const duplicate = previous !== null && sample?.receivedAtMilliseconds === previous.receivedAtMilliseconds;
-        const checked = this.validator.checkReadings(previous && !duplicate ? [previous, sample] : [sample]);
+        const intentionalFault = this.scenario === "F01" && this.stage !== "SETUP" && this.stage !== "BASELINE" &&
+            (this.stage !== "STIMULUS" || sample.FAULT_REQUEST === true);
+        const checked = this.validator.checkReadings(previous && !duplicate ? [previous, sample] : [sample], intentionalFault);
         this.recordChecks(checked.checks);
         if (checked.verdict === "ERROR") return this.complete(checked);
         const valid = sample as ValidControllerSample;
         if (valid.recordedAtMilliseconds > now) return this.error("The reading was recorded in the future.", "Observation timestamp");
         if (now - valid.receivedAtMilliseconds > this.settings.maximumReadingAgeMilliseconds) {
             return this.error("Controller readings are missing or stale.", "Reading freshness");
+        }
+        if (this.settings.v1 && !duplicate) {
+            if (valid.HEARTBEAT === undefined || valid.HEARTBEAT === null) return this.error("Controller heartbeat is unavailable.");
+            if (this.lastHeartbeat !== valid.HEARTBEAT) {
+                this.lastHeartbeat = valid.HEARTBEAT;
+                this.heartbeatChangedAt = now;
+            } else if (this.heartbeatChangedAt !== null && now - this.heartbeatChangedAt > this.settings.maximumReadingAgeMilliseconds) {
+                return this.error("Controller heartbeat stopped updating.", "Controller heartbeat");
+            }
         }
         const timed = this.tick(now);
         if (timed.status === "COMPLETED") return timed;
@@ -63,6 +78,7 @@ export class TestProgressService implements ITestProgressService {
         if (this.stage === "SETUP" || this.stage === "BASELINE") {
             return this.collectBaseline(valid);
         }
+        if (this.scenario === "F01") return this.observeFaultRecovery(valid, now);
         if (this.scenario === "T02") return this.observeHighSuperheat(valid);
         return this.observeDefrost(valid, previous);
     }
@@ -76,13 +92,17 @@ export class TestProgressService implements ITestProgressService {
         if (now - lastReceived > this.settings.maximumReadingAgeMilliseconds) {
             return this.error("Controller readings are missing or stale.", "Reading freshness");
         }
+        if (this.settings.v1 && this.heartbeatChangedAt !== null &&
+            now - this.heartbeatChangedAt > this.settings.maximumReadingAgeMilliseconds) {
+            return this.error("Controller heartbeat stopped updating.", "Controller heartbeat");
+        }
         if ((this.stage === "SETUP" || this.stage === "BASELINE") && now - this.startedAtMilliseconds > this.settings.setupTimeoutMilliseconds) {
             return this.error("Starting conditions were not established before the setup timeout.", "Setup deadline");
         }
         if (this.stage === "STIMULUS" && now - this.stageSince > this.settings.setupTimeoutMilliseconds) {
             return this.error("The required operator action was not observed before the setup timeout.", "Operator action deadline");
         }
-        if (this.stage === "RESPONSE") {
+        if (this.stage === "RESPONSE" && this.scenario !== "F01") {
             const limit = this.scenario === "T02"
                 ? this.settings.highSuperheat.maximumResponseTimeMilliseconds
                 : this.settings.defrost.maximumEntryTimeMilliseconds;
@@ -107,6 +127,66 @@ export class TestProgressService implements ITestProgressService {
     cancel(): TestValidationProgress {
         if (this.result) return this.getProgress();
         return this.complete({ verdict: "ABORTED", reasons: ["The operator cancelled the test."], checks: [] });
+    }
+
+    confirmManualReset(now: number): void {
+        if (this.scenario !== "F01" || this.stage !== "RESET" || this.result) {
+            throw new Error("Confirm manual reset only after fault removal has been observed while FAULT remains latched.");
+        }
+        if (!Number.isFinite(now) || now < this.lastNow) throw new Error("Invalid reset confirmation time.");
+        this.manualResetConfirmed = true;
+    }
+
+    private observeFaultRecovery(sample: ValidControllerSample, now: number): TestValidationProgress {
+        const rules = this.settings.v1;
+        if (!rules) return this.error("Fault recovery requires V1 criteria.");
+        if (sample.VALVE_CMD < 0 || sample.VALVE_CMD > 100) return this.fail("Valve command must remain between 0 and 100 percent.");
+        if (sample.DEFROST_ACTIVE !== (sample.STATE === "DEFROST")) return this.fail("Defrost active flag disagrees with controller state.");
+        if (sample.DEFROST_REQUEST || sample.DEFROST_ACTIVE) return this.fail("Defrost must remain off during fault recovery.");
+        if (this.stage === "STIMULUS") {
+            if (!sample.FAULT_REQUEST) return this.getProgress();
+            this.move("RESPONSE", now, "Sensor fault requested; waiting for FAULT.");
+        }
+        if (this.stage === "RESPONSE") {
+            if (sample.STATE !== "FAULT") return this.getProgress();
+            if (!sample.ALARM_ACTIVE) return this.fail("FAULT must raise an alarm.");
+            if (!sample.FAULT_REQUEST) return this.error("Fault input was removed before its active FAULT state was observed.");
+            this.move("FAULT", now, "FAULT and alarm observed. Remove the sensor fault without resetting.");
+        }
+        if (this.stage === "FAULT") {
+            if (sample.STATE !== "FAULT" || !sample.ALARM_ACTIVE) return this.fail("Removing the sensor fault must not automatically clear latched FAULT.");
+            if (Math.abs(sample.VALVE_CMD) > rules.closed_valve_tolerance_pct) return this.fail("FAULT valve command is outside the closed-valve tolerance.");
+            if (!sample.FAULT_REQUEST) {
+                this.recordCheck("Fault latch", true, "A fresh reading still reports FAULT and alarm after FAULT_REQUEST was released.");
+                this.move("RESET", now, "Fault removed; FAULT remains latched. Perform manual reset, release it, then confirm.");
+            }
+            return this.getProgress();
+        }
+        if (this.stage === "RESET") {
+            if (sample.FAULT_REQUEST) return this.fail("Fault input must remain removed during reset.");
+            if (sample.STATE === "FAULT") {
+                if (!sample.ALARM_ACTIVE || Math.abs(sample.VALVE_CMD) > rules.closed_valve_tolerance_pct) return this.fail("Latched FAULT must keep its alarm and closed valve command.");
+                return this.getProgress();
+            }
+            if (sample.STATE !== "NORMAL") return this.fail("Manual reset must recover to NORMAL.");
+            if (!this.manualResetConfirmed) {
+                this.message = "NORMAL observed. Confirm that you performed manual reset; the reset pulse is not required in telemetry.";
+                return this.getProgress();
+            }
+            this.move("RECOVERY", now, "Operator-confirmed manual reset; observing NORMAL recovery.");
+        }
+        if (this.stage === "RECOVERY") {
+            if (sample.RESET_REQUEST === true) return this.error("Release the reset input before observing recovery.");
+            const result = this.validator.validateRecovery([sample]);
+            this.recordChecks(result.checks);
+            if (result.verdict !== "PASS") return this.complete(result);
+            if (now - this.stageSince >= this.settings.defrost.minimumRecoveryDurationMilliseconds) {
+                this.recordCheck("Manual reset evidence", true, "Operator confirmed performing reset; no claim of independently observing the short reset pulse.");
+                this.recordCheck("Continuous fault recovery", true, "NORMAL, valid sensors, no fault/alarm and proportional regulation remained valid for the recovery hold.");
+                return this.complete({ verdict: "PASS", reasons: ["Fault stayed latched after input removal; operator-confirmed manual reset restored continuous NORMAL regulation."], checks: [] });
+            }
+        }
+        return this.getProgress();
     }
 
     finish(result: TestValidationResult): TestValidationProgress {
@@ -164,14 +244,24 @@ export class TestProgressService implements ITestProgressService {
         if (!baseline || baseline.T_SUCTION === null || baseline.SH === null || baseline.VALVE_CMD === null || this.testStartIndex === null || this.baselineEndIndex === null) {
             return this.error("The accepted baseline is missing.");
         }
-        if (!this.hasStartingPressure(sample)) return this.error("Keep pressure at the configured starting pressure during T02.", "Pressure kept at target");
+        if (!this.hasStartingPressure(sample)) return this.settings.v1
+            ? this.fail("Keep pressure at the configured starting pressure during T02.", "Pressure kept at target")
+            : this.error("Keep pressure at the configured starting pressure during T02.", "Pressure kept at target");
+        if (this.settings.v1) {
+            const pressures = this.readings.slice(this.testStartIndex).map(reading => reading.P_EVAP!);
+            if (Math.max(...pressures) - Math.min(...pressures) > this.settings.v1.high_pressure_variation_bar + 1e-9) {
+                return this.fail("Pressure variation exceeded the T02 limit.", "T02 pressure variation");
+            }
+        }
         this.recordCheck("Pressure kept at target", true, "Pressure remains within its configured starting tolerance.");
         if (sample.STATE !== "NORMAL" || sample.DEFROST_REQUEST) {
             return this.fail("The controller must remain in NORMAL without a defrost request during T02.", "NORMAL response state");
         }
         this.recordCheck("NORMAL response state", true, "The response is in NORMAL with no defrost request.");
         const rules = this.settings.highSuperheat;
-        const temperatureIncreased = sample.T_SUCTION - baseline.T_SUCTION >= rules.minimumTemperatureIncreaseKelvin;
+        const temperatureIncreased = this.settings.v1
+            ? Math.abs(sample.T_SUCTION - (this.settings.initialConditions.temperatureCelsius + rules.minimumTemperatureIncreaseKelvin)) <= this.settings.initialConditions.temperatureToleranceCelsius + 1e-9
+            : sample.T_SUCTION - baseline.T_SUCTION >= rules.minimumTemperatureIncreaseKelvin;
         if (this.stage === "STIMULUS" && temperatureIncreased) {
             this.recordCheck("Temperature increase observed", true, `Measured increase ${sample.T_SUCTION - baseline.T_SUCTION} K; minimum ${rules.minimumTemperatureIncreaseKelvin} K.`);
             this.move("RESPONSE", sample.recordedAtMilliseconds, "Waiting for the controller response.");
@@ -218,7 +308,7 @@ export class TestProgressService implements ITestProgressService {
         if (this.stage === "DEFROST") {
             const rules = this.settings.defrost;
             if (sample.STATE === "DEFROST") {
-                if (sample.VALVE_CMD !== 0) return this.fail("The valve command must be 0% during DEFROST.", "Defrost valve command");
+                if (Math.abs(sample.VALVE_CMD) > (this.settings.v1?.closed_valve_tolerance_pct ?? 0)) return this.fail("The valve command is outside the closed-valve tolerance during DEFROST.", "Defrost valve command");
                 this.recordCheck("Defrost valve command", true, "The valve command is 0% during DEFROST.");
             } else if (sample.STATE === "NORMAL") {
                 const duration = sample.recordedAtMilliseconds - this.stageSince;
@@ -282,7 +372,7 @@ export class TestProgressService implements ITestProgressService {
         return this.complete({ verdict: "ERROR", reasons: [message], checks: [{ name, passed: false, reason: message }] });
     }
 
-    private fail(message: string, name: string): TestValidationProgress {
+    private fail(message: string, name = "Fault recovery behaviour"): TestValidationProgress {
         return this.complete({ verdict: "FAIL", reasons: [message], checks: [{ name, passed: false, reason: message }] });
     }
 

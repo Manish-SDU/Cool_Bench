@@ -7,9 +7,10 @@ and publishes one normalized sample to the local workflow service.
     python adapter/marks_adapter.py --host HOST --id  # raw app-version words
     python adapter/marks_adapter.py --port 5020 --blocks --repeat  # diagnostic only
     python adapter/marks_adapter.py --mapped-blocks  # JP's map, diagnostic only
-    python adapter/marks_adapter.py            # live publishing remains blocked pending mapping
+    python adapter/marks_adapter.py            # read and publish the mapped controller values
 
-Live mapping requires the missing controller contract. Never write to the controller.
+The map is a candidate and must still be confirmed against the controller. Never
+write to the controller.
 """
 
 import argparse
@@ -27,10 +28,11 @@ CONTROLLER_PORT = 502 # Usual Modbus TCP port; We can change if it is an incorre
 UNIT_ID = 255  # Modbus unit ID of the controller
 
 SERVICE = "http://127.0.0.1:8765/api/telemetry"
-PERIOD_S = 0.5
+PERIOD_S = 0.25
 DIAGNOSTIC_BLOCKS = ((5001, 7), (6050, 27))
-MAPPED_BLOCKS = ((5003, 7), (7286, 4), (7291, 18))
+MAPPED_BLOCKS = ((5003, 7), (7286, 4), (7291, 18), (7310, 3))
 STALE_AFTER_S = 3.0
+LIVE_STALE_AFTER_S = 1.0
 STATE_CODES = {0: "INIT", 1: "NORMAL", 2: "DEFROST", 3: "FAULT"}  # provisional, baseline v0.2 section 3
 
 # Documented (1-based) addresses.
@@ -51,6 +53,9 @@ ADDR_SMV_ENABLED = 7305   # 16-bit bool
 ADDR_SMV_CFG_ERR = 7306   # 16-bit bool
 ADDR_PHYS_SENSOR_OK = 7307  # 16-bit bool (physical sensor validity)
 ADDR_SIM_MODE = 7308      # 16-bit bool
+ADDR_DEFROST_REQUEST = 7310  # 16-bit bool; distinct from defrost active
+ADDR_FAULT_REQUEST = 7311    # 16-bit bool; distinct from controller state
+ADDR_RESET_REQUEST = 7312    # 16-bit bool
 VALVE_SCALE = 1.0         # set to 0.1 etc. if the map says the valve is scaled
 EXPECTED_APP_VERSION = None   # e.g. "7.8.0.123"
 
@@ -59,7 +64,7 @@ EXPECTED_APP_VERSION = None   # e.g. "7.8.0.123"
 # whole-variable boundaries, or the controller answers "illegal data address".
 # NOTE: (5003, 7) worked with offset 0 earlier. With offset 1 it reads wire
 # 5002-5008; if that fails, give this block its own offset or check the map.
-BLOCKS = [(5003, 7), (7286, 4), (7291, 18)]
+BLOCKS = [(5003, 7), (7286, 4), (7291, 18), (7310, 3)]
 
 PRESSURE_IS_GAUGE = False  # True: controller gives bar(g), convert to bar(a)
 ATMOSPHERIC_BAR = 1.013
@@ -117,6 +122,20 @@ def decode_candidate_float(values: dict[int, int], address: int, word_order: str
     if word_order == "little":
         words = words[::-1]
     return struct.unpack(">f", struct.pack(">HH", *words))[0]
+
+
+def decode_float(values: dict[int, int], address: int, word_order: str) -> float:
+    value = decode_candidate_float(values, address, word_order)
+    if not math.isfinite(value):
+        raise ValueError(f"Non-finite float at register {address}.")
+    return value
+
+
+def decode_bool(values: dict[int, int], address: int) -> bool:
+    value = values[address]
+    if value not in (0, 1):
+        raise ValueError(f"Invalid boolean value {value!r} at register {address}; expected 0 or 1.")
+    return value == 1
 
 
 def diagnostic_blocks(host: str, port: int, unit_id: int, address_offset: int,
@@ -191,35 +210,96 @@ def mapped_diagnostic_blocks(host: str, port: int, unit_id: int, address_offset:
             "SH": decode_candidate_float(values, 7297, word_order),
             "VALVE_CMD_raw": values[7299],
             "ALARM_ACTIVE_raw": values[7300],
-            "DEFROST_REQUEST_raw": values[7301],
+            "DEFROST_ACTIVE_raw": values[ADDR_DEFROST],
             "SENSOR_VALID_raw": values[7302],
             "SMV_POS": decode_candidate_float(values, ADDR_SMV_POS, word_order),
             "SMV_ENABLED_raw": values[ADDR_SMV_ENABLED],
             "SMV_CONFIG_ERROR_raw": values[ADDR_SMV_CFG_ERR],
             "PHYSICAL_SENSOR_VALID_raw": values[ADDR_PHYS_SENSOR_OK],
             "SIMULATION_MODE_raw": values[ADDR_SIM_MODE],
+            "DEFROST_REQUEST_raw": values[ADDR_DEFROST_REQUEST],
+            "FAULT_REQUEST_raw": values[ADDR_FAULT_REQUEST],
+            "RESET_REQUEST_raw": values[ADDR_RESET_REQUEST],
         },
     }
     return result, previous_heartbeat
 
 
-def read_controller(host: str, port: int, unit_id: int = UNIT_ID) -> dict:
-    """Return engineering values only after the complete mapping is verified."""
-    raise NotImplementedError(
-        "Live mapping is incomplete: confirm register encoding/units, STATE, DEFROST_REQUEST, "
-        "SENSOR_VALID, fault-input semantics and controller versus computed T_SAT/SH. "
-        "Use --id or --read-address for raw read-only diagnostics."
-    )
+def read_controller(host: str, port: int, unit_id: int = UNIT_ID,
+                    address_offset: int = -1, word_order: str = "big") -> dict:
+    """Read one mapped controller sample; this adapter never writes to the PLC."""
+    global _last_hb, _last_change
+
+    started = time.monotonic()
+    values = read_blocks(host, port, MAPPED_BLOCKS, unit_id, address_offset)
+    finished = time.monotonic()
+    elapsed = finished - started
+    if elapsed > LIVE_STALE_AFTER_S:
+        raise TimeoutError(f"Modbus live read took {elapsed:.2f}s (limit {LIVE_STALE_AFTER_S}s).")
+    if values[7287] != 1234:
+        raise ValueError(f"Sentinel register 7287 is {values[7287]}, expected 1234: address map is off.")
+
+    state = values[ADDR_STATE]
+    if state not in STATE_CODES:
+        raise ValueError(f"Unknown controller state code {state!r}; confirm the mapping.")
+
+    heartbeat = values[ADDR_HEARTBEAT]
+    if _last_hb is None or heartbeat != _last_hb:
+        _last_hb, _last_change = heartbeat, finished
+    elif finished - _last_change > LIVE_STALE_AFTER_S:
+        raise TimeoutError(
+            f"Heartbeat {ADDR_HEARTBEAT} unchanged for over {LIVE_STALE_AFTER_S}s."
+        )
+
+    app_build_words = (values[5006], values[5007])
+    if word_order == "little":
+        app_build_words = app_build_words[::-1]
+    app_build = (app_build_words[0] << 16) | app_build_words[1]
+    pressure = decode_float(values, ADDR_P_EVAP, word_order)
+    if PRESSURE_IS_GAUGE:
+        pressure += ATMOSPHERIC_BAR
+    result = {
+        "t_suction": decode_float(values, ADDR_T_SUCTION, word_order),
+        "p_evap": pressure,
+        "t_sat": decode_float(values, ADDR_T_SAT, word_order),
+        "sh": decode_float(values, ADDR_SH, word_order),
+        "valve": values[ADDR_VALVE] * VALVE_SCALE,
+        "state": state,
+        "defrost": decode_bool(values, ADDR_DEFROST),
+        "defrost_request": decode_bool(values, ADDR_DEFROST_REQUEST),
+        "fault_request": decode_bool(values, ADDR_FAULT_REQUEST),
+        "reset_request": decode_bool(values, ADDR_RESET_REQUEST),
+        "sensor_ok": decode_bool(values, ADDR_SENSOR_OK),
+        "alarm": decode_bool(values, ADDR_ALARM),
+        "heartbeat": heartbeat,
+        "smv_pos": decode_float(values, ADDR_SMV_POS, word_order),
+        "smv_enabled": decode_bool(values, ADDR_SMV_ENABLED),
+        "smv_config_error": decode_bool(values, ADDR_SMV_CFG_ERR),
+        "physical_sensor_valid": decode_bool(values, ADDR_PHYS_SENSOR_OK),
+        "simulation_mode": decode_bool(values, ADDR_SIM_MODE),
+        "app_version": f"{values[5003]}.{values[5004]}.{values[5005]}.{app_build}",
+    }
+    if not 0 <= result["valve"] <= 100:
+        raise ValueError(f"VALVE_CMD {result['valve']!r} is outside 0-100 percent.")
+    if not 0 <= result["smv_pos"] <= 100:
+        raise ValueError(f"SMV_POS {result['smv_pos']!r} is outside 0-100 percent.")
+    if EXPECTED_APP_VERSION is not None and result["app_version"] != EXPECTED_APP_VERSION:
+        raise ValueError(
+            f"Controller application version {result['app_version']} does not match "
+            f"expected {EXPECTED_APP_VERSION}."
+        )
+    return result
 
 
 def fake_controller() -> dict:
     t_sat = -5.0
     t_suction = 3.0 + random.uniform(-0.05, 0.05)
     return {"t_suction": t_suction, "p_evap": 3.0, "t_sat": t_sat, "sh": t_suction - t_sat,
-            "valve": 40.0, "state": 1, "defrost": False, "fault": False,
+            "valve": 40.0, "state": 1, "defrost": False, "defrost_request": False,
+            "fault_request": False, "reset_request": False,
             "sensor_ok": True, "alarm": False, "smv_pos": 40.0, "smv_enabled": True,
             "smv_config_error": False, "physical_sensor_valid": True, "simulation_mode": True,
-            "app_version": "fake-adapter"}
+            "heartbeat": None, "app_version": "fake-adapter"}
 
 
 def normalize(raw: dict | None, quality: str) -> dict:
@@ -235,8 +315,11 @@ def normalize(raw: dict | None, quality: str) -> dict:
         "SH": raw.get("sh"),
         "VALVE_CMD": raw.get("valve"),
         "STATE": STATE_CODES.get(raw.get("state"), "INIT"),
-        "DEFROST_REQUEST": bool(raw.get("defrost", False)),
-        "FAULT_REQUEST": bool(raw.get("fault", False)),
+        "DEFROST_ACTIVE": bool(raw.get("defrost", False)),
+        "DEFROST_REQUEST": bool(raw.get("defrost_request", False)),
+        "FAULT_REQUEST": bool(raw.get("fault_request", False)),
+        "RESET_REQUEST": bool(raw.get("reset_request", False)),
+        "HEARTBEAT": raw.get("heartbeat"),
         "SENSOR_VALID": bool(raw.get("sensor_ok", False)),
         "ALARM_ACTIVE": bool(raw.get("alarm", False)),
         "SMV_POS": raw.get("smv_pos"),
@@ -268,9 +351,9 @@ def main() -> None:
     modes.add_argument("--read-address", type=int, help="read raw holding registers once and exit; no telemetry is published")
     parser.add_argument("--count", type=int, default=1, help="number of 16-bit words for --read-address")
     parser.add_argument("--address-offset", type=int, choices=(-1, 0), default=None,
-                        help="add to documented addresses (default -1 for --mapped-blocks, otherwise 0)")
+                        help="add to documented addresses (default -1 for live/--mapped-blocks, otherwise 0)")
     parser.add_argument("--repeat", action="store_true", help="repeat block diagnostics until interrupted")
-    parser.add_argument("--period", type=float, default=PERIOD_S, help="poll interval in seconds (default 0.5)")
+    parser.add_argument("--period", type=float, default=PERIOD_S, help="poll interval in seconds (default 0.25)")
     parser.add_argument("--word-order", choices=("big", "little"), default="big",
                         help="assumed candidate float32 and heartbeat word order for --blocks")
     parser.add_argument("--clock-address", type=int, help="optional candidate two-word heartbeat address inside --blocks")
@@ -325,7 +408,11 @@ def main() -> None:
     while True:
         started = time.monotonic()
         try:
-            raw = fake_controller() if args.fake else read_controller(args.host, args.port, args.unit_id)
+            raw = fake_controller() if args.fake else read_controller(
+                args.host, args.port, args.unit_id,
+                args.address_offset if args.address_offset is not None else -1,
+                args.word_order,
+            )
             sample = normalize(raw, "MOCK" if args.fake else "LIVE_VALID")
         except Exception as exc:  # any read failure must be visible, never a silent old value
             print(f"Read failed: {exc}")
@@ -337,7 +424,10 @@ def main() -> None:
                 f"[{sample['transport_quality']}] STATE={sample['STATE']} "
                 f"T_SUCTION={sample['T_SUCTION']} P_EVAP={sample['P_EVAP']} "
                 f"T_SAT={sample['T_SAT']} SH={sample['SH']} "
-                f"VALVE_CMD={sample['VALVE_CMD']} DEFROST_REQUEST={sample['DEFROST_REQUEST']} "
+                f"VALVE_CMD={sample['VALVE_CMD']} DEFROST_ACTIVE={sample['DEFROST_ACTIVE']} "
+                f"DEFROST_REQUEST={sample['DEFROST_REQUEST']} "
+                f"FAULT_REQUEST={sample['FAULT_REQUEST']} RESET_REQUEST={sample['RESET_REQUEST']} "
+                f"HEARTBEAT={sample['HEARTBEAT']} "
                 f"ALARM_ACTIVE={sample['ALARM_ACTIVE']} SENSOR_VALID={sample['SENSOR_VALID']}",
                 flush=True,
             )

@@ -102,7 +102,7 @@ class Store:
             if not isinstance(value.get(key), str) or not value[key].strip():
                 raise ValueError(f"Missing run field: {key}.")
         run_id(value["run_id"])
-        if value.get("scenario") not in {"T01", "T02", "T03"} or value.get("mode") not in {"MOCK", "LIVE"}:
+        if value.get("scenario") not in {"T01", "T02", "T03", "F01"} or value.get("mode") not in {"MOCK", "LIVE"}:
             raise ValueError("Unknown scenario or mode.")
         if value.get("status") not in STATUSES:
             raise ValueError("Unknown run status.")

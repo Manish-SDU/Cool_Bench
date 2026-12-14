@@ -110,14 +110,28 @@ its expected opening depends on the current superheat.
 - After reset, verify NORMAL operation, valid sensors, no alarm and correct
   valve regulation.
 
-## Remaining implementation details
+## Implementation and remaining acceptance work (14 December)
 
 Obtain Markel's reference PDF and its table values before using them for
-acceptance. Confirm the defrost entry timing origin, which signals remain
-available during defrost, and the fault/reset signal mapping and test timing.
+acceptance. Confirm the defrost entry timing origin and signal mapping against
+the deployed controller and retain timed traces through defrost and recovery.
 Do not silently substitute the candidate mock table for the approved reference.
 
-The app's existing mock criteria are a previous draft, not this V1.0 baseline.
-In particular, they use a 20–80% normal valve band, a 5 K minimum T02
-superheat increase and an exact 0% defrost command. Those differ from the
-values above and must not be presented as V1.0 acceptance logic.
+The current app implements these V1.0 numerical rules. New mock runs use them
+with a clearly unapproved candidate reference; live tests stay locked until an
+approved local configuration is provided. Historical evidence retains its
+original configuration, including earlier v0.4 draft limits.
+
+Marks's December 14 adapter update exposes active defrost at 7301, defrost
+request at 7310, fault request at 7311 and reset request at 7312. Recovery uses
+active defrost, not the request which may remain latched after automatic return
+to NORMAL. A reset pulse may occur between 250 ms polls.
+
+F01 records fault input, a subsequent reading with fault input removed and
+FAULT/alarm still latched, operator confirmation that manual reset was
+performed, then five continuous seconds of valid NORMAL regulation. The reset
+confirmation is stored explicitly as operator evidence; the app does not claim
+to have independently observed a reset pulse. JP has not specified a minimum
+pre-reset latch-observation duration; the app records observed readings without
+inventing one. Intentional sensor-invalid status is allowed only during F01's
+fault/reset phases; malformed, stale or disconnected telemetry still gives ERROR.

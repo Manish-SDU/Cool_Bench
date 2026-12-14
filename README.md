@@ -1,20 +1,20 @@
 # COOL-BENCH
 
 COOL-BENCH is a local, operator-guided validation app for an Alsmart
-refrigeration controller. It guides three tests, checks readings and records
+refrigeration controller. It guides four tests, checks readings and records
 the evidence behind each result.
 
-> **Current status:** Mock practice works. The main-branch adapter does not
-> yet publish verified controller readings, and the app still uses earlier
-> draft test criteria. Do not use it for physical acceptance until the V1.0
-> criteria, reference table, signal mapping and hardware have been verified.
+> **Current status:** JP's V1.0 rules and Marks's read-only live adapter are
+> integrated. Mock practice and software tests work; physical acceptance is
+> still blocked pending Markel's approved R513A table and verification on the
+> actual controller. Live telemetry can be previewed without unlocking tests.
 
 ## App preview
 
 The screenshots show the actual app using **synthetic mock data**. The example
 PASS is a practice result, not a physical-controller acceptance result.
 
-![Test selection, guided steps and virtual controls in mock practice](docs/images/mock-workbench.png)
+![Guided workbench and virtual controls in mock practice](docs/images/mock-workbench.png)
 
 ![Notebook showing an example completed mock run](docs/images/mock-notebook.png)
 
@@ -31,7 +31,7 @@ Open <http://127.0.0.1:8765>. To stop the service, press `Ctrl+C` in its
 terminal.
 
 1. Enter an operator name and choose **Mock practice**.
-2. Select T01, T02 or T03 and press **Start**.
+2. Select T01, T02, T03 or F01 and press **Start**.
 3. Follow the on-screen instructions and adjust the virtual controls.
 4. Review the result and its checks in the notebook. Export a run as JSON or
    export its samples as CSV.
@@ -48,46 +48,65 @@ notebook; live and running evidence is protected.
 | T01: Normal superheat | Check a stable baseline and superheat calculation. |
 | T02: High superheat | Increase suction temperature and observe the response. |
 | T03: Defrost | Observe the reported state sequence, valve command and recovery. |
+| F01: Fault and manual reset | Observe fault input, removal while FAULT stays latched, operator-confirmed reset and recovery. |
 
 The app reports **PASS**, **FAIL**, **ERROR** or **ABORTED**, with checks and
 reasons. A valve command or controller-reported position is not independent
 proof that the physical valve moved.
 
 JP's [V1.0 acceptance criteria](report/acceptance_criteria_v1.md) are for the
-current two-potentiometer setup. **They are not yet implemented in the app.**
-The mock workflow still uses the older v0.4 draft, including a 20–80% normal
-valve band, a 5 K T02 increase and an exact 0% defrost command. Do not treat
-these draft checks as the approved V1.0 limits.
+current two-potentiometer setup and are implemented in the current workflow:
+
+- Valve regulation: `clamp(10 * (SH - 6), 0, 100)` within 2 percentage points.
+- T01: 3 seconds, SH variation at most 0.5 K and command variation at most 3 points.
+- T02: +1 ± 0.5 °C, pressure 2.25 ± 0.05 bar(a), pressure variation at most
+  0.05 bar, SH rise at least 4 K and valve rise at least 5 points within 5 seconds.
+- T03: DEFROST within 2 seconds, lasting 35 ± 2 seconds, command 0 ± 0.5 points.
+  Five seconds of NORMAL recovery use the **current** SH, not the previous opening.
+- Polling: 250 ms; missing/invalid data or a frozen heartbeat over 1000 ms
+  produces ERROR. Heartbeat rollover is accepted.
+
+F01 requires a fresh FAULT reading after the fault request is removed, before
+manual reset. It then records the operator's **I performed manual reset**
+confirmation and checks 5 continuous seconds of NORMAL regulation. A short
+reset pulse need not appear in telemetry. No minimum pre-reset latch duration
+has been specified by JP; the evidence records the observed samples, not an
+invented timing requirement.
+
+Historical runs retain their captured draft configuration. New mock runs use
+V1.0 numerical rules with an explicitly unapproved candidate reference.
 
 ## Controller integration
 
-Marks reported that JP identified an inactive `sim_sensor_valid` input as the
-cause of a simulator fault. After enabling it, Marks reported that JP's
-requested simulator tests worked and shared decoded NORMAL, DEFROST and
-returned-to-NORMAL snapshots. The defrost request/reset semantics and the
-tested adapter version still need clarification. See the
-[simulator snapshots and questions](adapter/README_MARKS.md#markss-simulator-snapshots-13-december).
+Marks's `5fc5bf6` update supplies separate request registers. The adapter now
+publishes `DEFROST_ACTIVE` (7301), `DEFROST_REQUEST` (7310), `FAULT_REQUEST`
+(7311), `RESET_REQUEST` (7312) and the heartbeat (7289). Fault request is never
+inferred from FAULT state. A defrost request may remain true after automatic
+NORMAL recovery; recovery checks the active flag instead.
 
 Before using live acceptance:
 
-1. Obtain Markel's R513A reference table and implement JP's V1.0 criteria.
+1. Obtain Markel's approved R513A absolute pressure-temperature table.
 2. Confirm the adapter mapping, units, pressure basis, controller build,
    heartbeat and the separate fault and defrost signals against Alsmart.
-3. Complete and test the main-branch adapter-to-app handoff, including
-   communication loss and recovery.
+3. Copy [the example configuration](config/acceptance.example.json) to
+   `config\acceptance.local.json`. Replace the candidate reference points and
+   reference ID, set the verified controller version, then obtain a real
+   approval. Do not approve the example table.
 4. Obtain hardware approval and perform the physical tests with the team.
 
-The adapter is read-only. `--mapped-blocks` prints candidate decoded values for
-diagnostics and **does not publish them to the app**:
+With the app running, start the **read-only live publisher**:
 
 ```powershell
 python -m pip install -r adapter\requirements.txt
-python adapter\marks_adapter.py --host 127.0.0.1 --mapped-blocks --repeat
+python adapter\marks_adapter.py --host 127.0.0.1
 ```
 
-Replace the host if needed and verify the address offset, unit ID and decoding
-for the controller. See [adapter setup and simulator guidance](adapter/README_MARKS.md)
-for commands, candidate registers and open integration questions.
+Select **Live controller** to preview readings. Tests remain locked without an
+approved local configuration. The defaults are unit 255, address offset -1,
+big word order and bar(a); verify these against the controller.
+`--mapped-blocks --repeat` is diagnostic-only and never publishes to the app.
+See [adapter setup](adapter/README_MARKS.md) for all commands.
 
 ## Development
 

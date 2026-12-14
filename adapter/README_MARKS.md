@@ -1,10 +1,39 @@
 # Hi Marks 👋 Your part: controller to PC
 
-Hey Marks, Manish here. The workflow UI (T01/T02/T03, verdicts, evidence) is done
-and runs on mock data. Your next integration task is getting real
-values out of the Alsmart controller; approved criteria and electrical/hardware
-sign-off are also required before live tests. That's your part (baseline v0.2, section 11,
+Hey Marks, Manish here. The workflow UI (T01/T02/T03/F01, verdicts, evidence) is done
+and runs on mock data. The adapter now has a read-only live path for JP's
+candidate register map. The map and its semantics still need confirmation
+against the Alsmart Service Tool; approved criteria and electrical/hardware
+sign-off are also required before live acceptance tests (baseline v0.2, section 11,
 open point **A11**).
+
+## Current integration (14 December)
+
+The app now includes the `5fc5bf6` request-register update and JP's V1.0
+numerical validation rules. Earlier observations below are retained as
+history, not unresolved software implementation blockers.
+
+- 7301 is **DEFROST_ACTIVE**, not the request. Request registers are
+  7310/7311/7312 (defrost/fault/reset).
+- Live output includes all three requests and heartbeat 7289. Fault request
+  comes from its own register, never from state or alarm.
+- Live reads and browser polling use 250 ms. A failed/invalid read, a read
+  taking over one second or heartbeat unchanged for over one second stops
+  validation with ERROR. Rollover is valid. Diagnostic probes retain their
+  separate 3-second timeout and cannot yield an acceptance verdict.
+- A latched defrost request may remain true during NORMAL recovery. The app
+  checks the separate active flag.
+- F01 first observes fault input, then removal while FAULT and alarm remain
+  latched. Perform manual reset, release it and select **I performed manual
+  reset**. Five continuous seconds of valid NORMAL regulation are required.
+  Confirmation is operator evidence, not proof of sampling the short pulse.
+- Preview is available without approval; live tests remain locked until the
+  verified version, approved reference table and approval are configured.
+  Markel's PDF and real-controller acceptance are still pending.
+
+The checked-in MDF below predates the new request registers. The additional
+addresses come from Marks's December 14 branch; obtain the matching exported
+MDF from the team rather than treating the older file as the current map.
 
 ## Controller project status
 
@@ -51,18 +80,20 @@ signal from another. A missing or invalid required sensor is a data-quality
 ERROR in the current workflow, not evidence that the controller passed.
 
 Marks's `5513c29` adds console readings to his adapter branch. The main branch
-also displays the published sample values, but its real-controller publisher
-remains blocked: Marks's branch infers the distinct `FAULT_REQUEST` from
-`STATE == FAULT`, and other mappings still require confirmation. Use
-`--mapped-blocks --repeat` for read-only candidate diagnostics. It does not
-publish to the app. A disconnected log reports no readings rather than showing
-the contract's placeholder state as a real controller value.
+also displays the published sample values. The adapter's live reader maps
+`FAULT_REQUEST` from its own register, never from `STATE == FAULT`; the map and
+other signal meanings still need confirmation. Use `--mapped-blocks --repeat`
+for read-only candidate diagnostics. It does not publish to the app. The live
+path publishes `DISCONNECTED` on a failed or stale read, and a disconnected log
+reports no readings rather than presenting the contract's placeholder state as
+a real controller value.
 
 Ask Marks for the test cases, simultaneous Alsmart and adapter readings, and
 the application build. In particular, confirm whether the tests included
 defrost request, state transitions and recovery, and record timestamps and
-signal availability. Confirm the distinct fault input and its mapping before
-changing validation or enabling the main-branch live publisher.
+signal availability. Confirm the distinct fault input and its mapping against
+the PLC before treating the main-branch live publisher as accepted or changing
+validation.
 
 ## Marks's simulator snapshots (13 December)
 
@@ -92,10 +123,11 @@ signal(s), register addresses and semantics with JP rather than substituting
 fault state for a fault request.
 
 Marks reported testing `python adapter/marks_adapter.py` and `--blocks` on the
-merged version. However, the current main branch's `read_controller()` is
-deliberately blocked, and its `--blocks` output uses a different diagnostic
-format. Ask for the exact commit, command, full output and register map so the
-tested code can be reconciled with main. Obtain timed traces and heartbeat
+merged version. At the time of that report, main's `read_controller()` was
+deliberately blocked, and its `--blocks` output used a different diagnostic
+format. The live reader is now implemented against the candidate map; obtain
+the exact commit, command, full output and register map to reconcile the
+reported test. Obtain timed traces and heartbeat
 values to check defrost duration, recovery and freshness. Confirm pressure
 basis and the meaning of the physical sensor validity flag in simulation.
 
@@ -104,9 +136,9 @@ basis and the meaning of the physical sensor validity flag in simulation.
 1. **Pick one read path** that actually works with our controller: Modbus or MQTT
    (whichever the Alsmart Service Tool examples prove). Read only, never write.
 2. **Verify the candidate register map below** (addressing, encoding, scaling,
-   units and meaning), then complete `read_controller()` in
-   [marks_adapter.py](marks_adapter.py). Raw Modbus reads and diagnostics are
-   integrated; live normalization is intentionally blocked until the map is complete.
+   units and meaning) against the Service Tool. The live reader in
+   [marks_adapter.py](marks_adapter.py) implements the candidate map, but that
+   is not evidence that the map or controller behavior has been accepted.
 3. **Check the mapping** against the Service Tool: the same values should show up
    in both places.
 4. Tell me / Sandra the final mapping table so we can put it in the baseline.
@@ -157,8 +189,7 @@ integer, signedness, scaling or word order.
 Commit `5331626` on `origin/marks-adapter` corrects readings based on JP's
 comments. Its register decoding is merged as `--mapped-blocks` diagnostics.
 Marks reports successful simulator tests after enabling `sim_sensor_valid`.
-The detailed mapping and test evidence have not been independently verified
-here; `read_controller()` remains blocked.
+The detailed mapping and test evidence have not been independently verified.
 
 | Field | Addresses and decoding in the branch | Still to verify |
 | --- | --- | --- |
@@ -170,22 +201,26 @@ here; `read_controller()` remains blocked.
 | `T_SAT`, `SH` | 7295-7296 and 7297-7298, float32 | Confirm source, word order and availability during DEFROST |
 | `VALVE_CMD` | 7299, 16-bit value with scale 1.0 | Confirm this is the command and that the raw scale is 0-100% |
 | `ALARM_ACTIVE` | 7300, 16-bit nonzero means active | Confirm polarity and alarm semantics |
-| `DEFROST_REQUEST` | 7301, 16-bit nonzero means true | Confirm this is the accepted request signal, not merely defrost state |
+| `DEFROST_ACTIVE` | 7301, 16-bit boolean | Distinct from the accepted request at 7310; confirm meaning and polarity |
 | `SENSOR_VALID` | 7302, 16-bit nonzero means true | Confirm polarity and which sensors it covers |
 | `SMV_POS` | 7303-7304, float32, 0-100% | Confirm encoding, word order, scale and whether this is only a reported estimate |
 | `SMV_ENABLED` | 7305, 16-bit boolean | Confirm encoding and polarity |
 | `SMV_CONFIG_ERROR` | 7306, 16-bit boolean | Confirm encoding and polarity |
 | `PHYSICAL_SENSOR_VALID` | 7307, 16-bit boolean | Confirm encoding, polarity and covered sensors |
 | `SIMULATION_MODE` | 7308, 16-bit boolean | Confirm encoding and polarity |
-| `FAULT_REQUEST` | No separate input mapped; branch derives it from `STATE == FAULT` | Map the physical fault-switch input separately; state is not a substitute |
+| `DEFROST_REQUEST` | 7310, 16-bit boolean | Confirm this is the accepted request signal |
+| `FAULT_REQUEST` | 7311, 16-bit boolean | Confirm this is the physical fault-switch request, not alarm or state |
+| `RESET_REQUEST` | 7312, 16-bit boolean | Confirm reset semantics and availability |
 
-The updated supplied map is kept at `adapter/maps/MB_Default.mdf`. The adapter
-reads the additional registers in diagnostic mode and exposes nullable fields
-for UI display and evidence export. No new PASS/FAIL criteria use them unless
-the team confirms their meaning and acceptance rules.
+The updated supplied map is kept at `adapter/maps/MB_Default.mdf`. The live
+reader also reads the new request registers and includes the extra signals in
+telemetry. The V1.0 workflow uses the separate request and active semantics
+reported on December 14; their real-controller mapping still needs verification.
 
-The branch assumes one-based documented addresses, big-word-order float32 values,
-and absolute pressure. Those assumptions need confirmation against JP's map and
+The live adapter reads documented addresses with a default offset of `-1`,
+big-word-order float32 values, and absolute pressure. The offset is configurable
+with `--address-offset 0` or `--address-offset -1`. These assumptions need
+confirmation against JP's map and
 simultaneous Service Tool readings. The branch's committed
 `fake_controller_server.py` still serves the older 5001/6050-6076 map, not the
 new 7287-7302 layout. I tested the earlier branch's `--blocks` command against
@@ -200,9 +235,9 @@ path as evidence. Neither fake-server output nor a mock PASS verifies the
 physical controller.
 
 The branch used `STATE="UNKNOWN"` on disconnect, which the service rejected.
-The merged adapter retains the service-compatible disconnected sample and does
-not publish candidate values as live telemetry. The INIT value in a disconnected
-sample is only a contract placeholder, not a controller state reading.
+The adapter retains the service-compatible disconnected sample. The INIT value
+in a disconnected sample is only a contract placeholder, not a controller state
+reading.
 Do not equate `STATE == FAULT` with the separate physical `FAULT_REQUEST`
 input without JP's confirmation.
 
@@ -231,10 +266,11 @@ samples to an isolated local workflow service. This was the stock template, not
 JP's application or the physical controller. The simulator read used Marks's
 `-1` address offset; it does not prove that the real controller uses it.
 The adapter now has repeatable, read-only block diagnostics and his fake Modbus
-server for local checks. The diagnostic float decoding is only a hypothesis,
-not normalized live telemetry. `read_controller()` remains blocked until the
-mapping is complete: no state, sensor-validity, alarm or other values are
-invented to make a live sample appear complete.
+server for local checks. The diagnostic float decoding is only a hypothesis.
+The live reader applies that candidate map to normalized telemetry, but this
+does not prove correct decoding. Missing or invalid values cause the read to
+fail and publish `DISCONNECTED`; values are not fabricated to make a sample
+appear complete.
 
 T03 follows JP's powered-on proposal: Alsmart stays on, reports
 NORMAL → DEFROST → NORMAL, and holds `VALVE_CMD` at exactly 0% during
@@ -272,12 +308,21 @@ python adapter\marks_adapter.py --host 192.0.2.1 --read-address 6056 --count 2
 python adapter\marks_adapter.py --host 127.0.0.1 --mapped-blocks --repeat
 ```
 
-`--mapped-blocks` reads JP's candidate blocks with the branch's default `-1`
+`--mapped-blocks` reads JP's candidate blocks with the default `-1`
 address offset and big-word-order float decoding. It prints raw registers and
 candidate values, checks the sentinel and heartbeat, and never publishes to
 the workflow. Pressure, valve and flag values are shown without assumed
 conversion or polarity; confirm them against the simulator. The older fake
 server below does not implement these blocks.
+
+The live publisher reads the same mapped blocks, including the distinct request
+registers at 7310 (`DEFROST_REQUEST`), 7311 (`FAULT_REQUEST`) and 7312
+(`RESET_REQUEST`). Register 7301 is published separately as `DEFROST_ACTIVE`.
+Each must be 0 or 1. Live reads fail if a read takes over one second or heartbeat
+7289 does not change for over one second; a 16-bit rollover is accepted. The
+default poll period is 250 ms. Samples additionally include `DEFROST_ACTIVE`,
+`RESET_REQUEST`, and nullable `HEARTBEAT`; these extra telemetry fields do not
+change the app's existing validation criteria.
 
 For a complete local diagnostic check, run the fake server in a separate
 terminal and poll it from another:
@@ -291,22 +336,24 @@ python adapter\marks_adapter.py --port 5020 --blocks --repeat --clock-address 60
 prints raw words and candidate float32 values for 6054, 6056 and 6063, and
 never publishes them. Pressure is shown raw: absolute/gauge and scaling are
 not assumed. Use `--word-order little` if comparing little-word-order data.
-`--clock-address 6075` is an optional **unverified** two-word heartbeat: it
-reports an unchanged value after 3 seconds; omit it until the controller's
-clock encoding and update behavior are confirmed. A slow read over 3 seconds
-is also reported. Use `--period` to change the 0.5-second diagnostic interval.
+`--clock-address 6075` is an optional **unverified** two-word diagnostic
+heartbeat: it reports an unchanged value after 3 seconds; omit it until the
+controller's clock encoding and update behavior are confirmed. A slow read over
+3 seconds is also reported. Use `--period` to change the diagnostic interval
+(default 250 ms).
 The fake server's frozen-clock mode (`--freeze-clock`) can exercise this check.
 
 Replace the example host with the bench address. `--id` reads raw words at
 5001–5006, not a decoded application version. `--read-address` prints raw words
-once and never publishes telemetry. Use `--address-offset -1` only if verified
-one-based documented addresses require it; the default is no offset. Save the
+once and never publishes telemetry. Raw probes and `--blocks` default to no
+offset; live reads and `--mapped-blocks` default to `-1`. Use
+`--address-offset` to select either convention explicitly. Save the
 raw output alongside simultaneous Service Tool readings to establish decoding.
 No live hardware has been verified by the automated tests.
 
 Open http://127.0.0.1:8765/api/telemetry and you should see your latest values
-updating when the publishing loop is running (not in diagnostic mode). Live
-publishing stays `DISCONNECTED` until `read_controller()` is completed. If a read fails at any stage, the adapter sends
+updating when the publishing loop is running (not in diagnostic mode). If a
+read fails at any stage, the adapter sends
 `DISCONNECTED` and the workflow gives ERROR (never PASS). That's intended.
 
 For Marks's workflow timeout, leave `npm start` running and wait until it prints

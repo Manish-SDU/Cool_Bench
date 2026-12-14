@@ -6,7 +6,8 @@ from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError
 
 from adapter.marks_adapter import (
-    diagnostic_blocks, main, mapped_diagnostic_blocks, normalize, read_blocks, read_controller, read_registers,
+    MAPPED_BLOCKS, diagnostic_blocks, main, mapped_diagnostic_blocks, normalize, read_blocks,
+    read_controller, read_registers,
 )
 from server.app import validate_sample
 
@@ -54,17 +55,20 @@ class PoweredOnDefrostAdapterTests(unittest.TestCase):
         for field in ("T_SUCTION", "P_EVAP", "T_SAT", "SH", "VALVE_CMD", "SMV_POS",
                       "SMV_ENABLED", "SMV_CONFIG_ERROR", "PHYSICAL_SENSOR_VALID", "SIMULATION_MODE"):
             self.assertIsNone(sample[field])
+        self.assertFalse(sample["DEFROST_ACTIVE"])
+        self.assertFalse(sample["RESET_REQUEST"])
+        self.assertIsNone(sample["HEARTBEAT"])
         validate_sample(sample)
 
     def test_selected_connection_is_passed_to_reader(self):
-        with patch("sys.argv", ["marks_adapter.py", "--host", "192.0.2.1", "--port", "1502", "--unit-id", "7"]), \
+        with patch("sys.argv", ["marks_adapter.py", "--host", "192.0.2.1", "--port", "1502", "--unit-id", "7", "--word-order", "little"]), \
                 patch("adapter.marks_adapter.read_controller", side_effect=OSError("offline")) as read, \
                 patch("adapter.marks_adapter.publish"), \
                 patch("adapter.marks_adapter.time.sleep", side_effect=KeyboardInterrupt), \
                 patch("builtins.print"):
             with self.assertRaises(KeyboardInterrupt):
                 main()
-        read.assert_called_once_with("192.0.2.1", 1502, 7)
+        read.assert_called_once_with("192.0.2.1", 1502, 7, -1, "little")
 
     def test_mapping_errors_publish_disconnected_without_retrying_read(self):
         with patch("sys.argv", ["marks_adapter.py"]), \
@@ -76,10 +80,6 @@ class PoweredOnDefrostAdapterTests(unittest.TestCase):
                 main()
         read.assert_called_once()
         self.assertEqual(publish.call_args.args[0]["transport_quality"], "DISCONNECTED")
-
-    def test_unverified_mapping_cannot_publish_live_measurements(self):
-        with self.assertRaisesRegex(NotImplementedError, "Live mapping is incomplete"):
-            read_controller("192.0.2.1", 502)
 
     def test_publisher_reports_quality_and_readings(self):
         raw = {"state": 1, "t_suction": -4.0, "p_evap": 2.25, "t_sat": -10.0,
@@ -111,6 +111,11 @@ class PoweredOnDefrostAdapterTests(unittest.TestCase):
 
 
 class RegisterReadTests(unittest.TestCase):
+    def setUp(self):
+        import adapter.marks_adapter as adapter
+        adapter._last_hb = None
+        adapter._last_change = None
+
     def client(self, registers):
         client = MagicMock()
         client.connect.return_value = True
@@ -214,7 +219,7 @@ class RegisterReadTests(unittest.TestCase):
         publish.assert_not_called()
 
     def test_jp_mapping_diagnostics_decode_readings_without_inventing_fault_input(self):
-        values = {address: 0 for start, count in ((5003, 7), (7286, 4), (7291, 18))
+        values = {address: 0 for start, count in MAPPED_BLOCKS
                   for address in range(start, start + count)}
         values.update({5003: 1, 5004: 2, 5005: 3, 5006: 0, 5007: 42,
                        7287: 1234, 7288: 1, 7289: 5, 7299: 40, 7302: 1,
@@ -225,7 +230,7 @@ class RegisterReadTests(unittest.TestCase):
         with patch("adapter.marks_adapter.read_blocks", return_value=values) as read, \
                 patch("adapter.marks_adapter.time.monotonic", side_effect=[0, 0.1, 4, 4.1]):
             result, heartbeat = mapped_diagnostic_blocks("localhost", 502, 255, -1, "big", None)
-            read.assert_called_with("localhost", 502, ((5003, 7), (7286, 4), (7291, 18)), 255, -1)
+            read.assert_called_with("localhost", 502, MAPPED_BLOCKS, 255, -1)
             decoded = result["candidate_values"]
             self.assertEqual(decoded["APP_VERSION"], "1.2.3.42")
             self.assertEqual(decoded["T_SUCTION"], -4.0)
@@ -238,6 +243,10 @@ class RegisterReadTests(unittest.TestCase):
             self.assertEqual(decoded["SMV_CONFIG_ERROR_raw"], 0)
             self.assertEqual(decoded["PHYSICAL_SENSOR_VALID_raw"], 1)
             self.assertEqual(decoded["SIMULATION_MODE_raw"], 1)
+            self.assertEqual(decoded["DEFROST_ACTIVE_raw"], 0)
+            self.assertEqual(decoded["DEFROST_REQUEST_raw"], 0)
+            self.assertEqual(decoded["FAULT_REQUEST_raw"], 0)
+            self.assertEqual(decoded["RESET_REQUEST_raw"], 0)
             self.assertNotIn("FAULT_REQUEST", decoded)
             with self.assertRaisesRegex(TimeoutError, "Heartbeat 7289 unchanged"):
                 mapped_diagnostic_blocks("localhost", 502, 255, -1, "big", heartbeat)
@@ -256,6 +265,89 @@ class RegisterReadTests(unittest.TestCase):
             main()
         read.assert_called_once_with("127.0.0.1", 502, 255, -1, "big", None)
         publish.assert_not_called()
+
+    @staticmethod
+    def live_values(heartbeat=5, fault_state=1):
+        values = {address: 0 for start, count in MAPPED_BLOCKS
+                  for address in range(start, start + count)}
+        values.update({
+            5003: 7, 5004: 8, 5005: 0, 5006: 0, 5007: 42,
+            7287: 1234, 7288: fault_state, 7289: heartbeat,
+            7299: 40, 7300: 0, 7301: 1, 7302: 1,
+            7305: 1, 7306: 0, 7307: 1, 7308: 1,
+            7310: 1, 7311: 0, 7312: 1,
+        })
+        for address, value in ((7291, -4.0), (7293, 2.25), (7295, -10.0),
+                               (7297, 6.0), (7303, 55.5)):
+            values[address], values[address + 1] = struct.unpack(">HH", struct.pack(">f", value))
+        return values
+
+    def test_live_reader_decodes_all_fields_and_distinct_requests(self):
+        values = self.live_values(fault_state=3)
+        with patch("adapter.marks_adapter.read_blocks", return_value=values) as read, \
+                patch("adapter.marks_adapter.time.monotonic", side_effect=[0, 0.1]):
+            raw = read_controller("localhost", 502, 255)
+        read.assert_called_once_with("localhost", 502, MAPPED_BLOCKS, 255, -1)
+        self.assertEqual(raw["app_version"], "7.8.0.42")
+        self.assertEqual(raw["t_suction"], -4.0)
+        self.assertEqual(raw["p_evap"], 2.25)
+        self.assertEqual(raw["t_sat"], -10.0)
+        self.assertEqual(raw["sh"], 6.0)
+        self.assertEqual(raw["valve"], 40)
+        self.assertEqual(raw["state"], 3)
+        self.assertTrue(raw["defrost"])
+        self.assertTrue(raw["defrost_request"])
+        self.assertFalse(raw["fault_request"])
+        self.assertTrue(raw["reset_request"])
+        self.assertEqual(raw["heartbeat"], 5)
+        sample = normalize(raw, "LIVE_VALID")
+        self.assertEqual(sample["STATE"], "FAULT")
+        self.assertTrue(sample["DEFROST_ACTIVE"])
+        self.assertTrue(sample["DEFROST_REQUEST"])
+        self.assertFalse(sample["FAULT_REQUEST"])
+        self.assertTrue(sample["RESET_REQUEST"])
+        self.assertEqual(sample["HEARTBEAT"], 5)
+        validate_sample(sample)
+
+    def test_live_reader_allows_explicit_address_offset(self):
+        with patch("adapter.marks_adapter.read_blocks", return_value=self.live_values()) as read, \
+                patch("adapter.marks_adapter.time.monotonic", side_effect=[0, 0.1]):
+            read_controller("localhost", 502, 7, address_offset=0)
+        read.assert_called_once_with("localhost", 502, MAPPED_BLOCKS, 7, 0)
+
+    def test_live_reader_accepts_heartbeat_rollover(self):
+        values = self.live_values(heartbeat=65535)
+        next_values = self.live_values(heartbeat=0)
+        with patch("adapter.marks_adapter.read_blocks", side_effect=[values, next_values]), \
+                patch("adapter.marks_adapter.time.monotonic", side_effect=[0, 0.1, 0.2, 0.3]):
+            self.assertEqual(read_controller("localhost", 502)["heartbeat"], 65535)
+            self.assertEqual(read_controller("localhost", 502)["heartbeat"], 0)
+
+    def test_live_reader_fails_on_frozen_heartbeat_and_slow_read(self):
+        values = self.live_values()
+        with patch("adapter.marks_adapter.read_blocks", return_value=values), \
+                patch("adapter.marks_adapter.time.monotonic", side_effect=[0, 0.1, 1.1, 1.2]):
+            read_controller("localhost", 502)
+            with self.assertRaisesRegex(TimeoutError, "Heartbeat 7289 unchanged"):
+                read_controller("localhost", 502)
+        with patch("adapter.marks_adapter.read_blocks", return_value=values), \
+                patch("adapter.marks_adapter.time.monotonic", side_effect=[0, 1.01]):
+            with self.assertRaisesRegex(TimeoutError, "live read took"):
+                read_controller("localhost", 502)
+
+    def test_live_reader_rejects_nonfinite_float_and_non_boolean_register(self):
+        values = self.live_values()
+        values[7291], values[7292] = struct.unpack(">HH", struct.pack(">f", float("nan")))
+        with patch("adapter.marks_adapter.read_blocks", return_value=values), \
+                patch("adapter.marks_adapter.time.monotonic", side_effect=[0, 0.1]):
+            with self.assertRaisesRegex(ValueError, "Non-finite float"):
+                read_controller("localhost", 502)
+        values = self.live_values()
+        values[7311] = 2
+        with patch("adapter.marks_adapter.read_blocks", return_value=values), \
+                patch("adapter.marks_adapter.time.monotonic", side_effect=[0, 0.1]):
+            with self.assertRaisesRegex(ValueError, "expected 0 or 1"):
+                read_controller("localhost", 502)
 
     def test_http_rejection_is_reported_as_rejection_not_connection_failure(self):
         error = HTTPError("http://127.0.0.1:8765/api/telemetry", 400, "Bad Request", {},

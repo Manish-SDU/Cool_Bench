@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "vitest";
-import { DEMO_CRITERIA, type Sample, type Scenario } from "../../src/contract.js";
+import { LEGACY_CRITERIA as DEMO_CRITERIA, type Sample, type Scenario } from "../../src/contract.js";
 import { Simulator } from "../../src/simulator.js";
 import { Workflow } from "../../src/workflow.js";
 import {
@@ -11,7 +11,7 @@ import {
 const epoch = Date.parse("2026-11-02T12:00:00Z");
 
 function harness(scenario: Scenario = "T01") {
-    const simulator = new Simulator();
+    const simulator = new Simulator(DEMO_CRITERIA);
     const workflow = new Workflow(scenario, "MOCK", "Matus", DEMO_CRITERIA, epoch, "test-id");
     const feed = (ms: number, overrides: Partial<Sample> = {}) => workflow.ingest({ ...simulator.sample(epoch + ms), ...overrides }, epoch + ms);
     const until = (from: number, to: number, overrides: Partial<Sample> = {}) => {

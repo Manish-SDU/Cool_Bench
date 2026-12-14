@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "vitest";
-import { DEMO_CRITERIA, referenceTemperature } from "../../src/contract.js";
+import { LEGACY_CRITERIA as DEMO_CRITERIA, referenceTemperature } from "../../src/contract.js";
 import {
     mapTestValidationSettings, ReadingProcessingService, TestProgressService,
     type ControllerSample, type TestScenario, type TestValidationProgress,

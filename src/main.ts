@@ -13,6 +13,7 @@ const scenarios: { id: Scenario; name: string; description: string }[] = [
   { id: 'T01', name: 'Normal superheat', description: 'Check a steady baseline.' },
   { id: 'T02', name: 'High superheat', description: 'Check the valve response.' },
   { id: 'T03', name: 'Defrost sequence', description: 'Check state sequence, 0% valve command and recovery.' },
+  { id: 'F01', name: 'Fault and manual reset', description: 'Check the fault latch and operator-confirmed reset recovery.' },
 ];
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('Application root is missing.');
@@ -20,7 +21,7 @@ const benchIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 
 const topics: { id: string; question: string; answer: string }[] = [
   { id: 'superheat', question: 'Superheat', answer: 'SH = suction temperature minus saturation temperature. Saturation temperature comes from pressure and the refrigerant reference. The valve regulates this difference.' },
-  { id: 'refrigerant', question: 'Refrigerant reference', answer: 'R513A with dew-point saturation is the current working reference. Mock practice uses a candidate table; Gustavo’s revised reference and final accepted test parameters still need review before live acceptance.' },
+  { id: 'refrigerant', question: 'Refrigerant reference', answer: 'V1.0 numerical criteria are implemented. The approved R513A pressure-temperature PDF from Markel is still pending. Mock practice uses a candidate absolute-pressure table and cannot establish physical acceptance.' },
   { id: 'verdicts', question: 'Results', answer: 'PASS: all checks met. FAIL: valid data, wrong response. ERROR: the run could not be judged. ABORTED: cancelled. Mock results test this app, not the real controller.' },
   { id: 'valve', question: 'Valve command', answer: 'The requested valve opening, from 0 to 100%. It is not a measured position; the bench has no position sensor.' },
   { id: 'live', question: 'Going live', answer: 'Live mode needs Marks’s adapter, approved limits in config/acceptance.local.json, and hardware sign-off. This app reads telemetry only; physical inputs remain operator-controlled.' },
@@ -74,7 +75,7 @@ app.innerHTML = `
           </div>
           <ol id="steps" class="steps" aria-label="Workflow stages"></ol>
           <div id="instruction-box" class="instruction-box"><div id="guide-art">${mascot('ready')}</div><div class="instruction-copy" aria-live="polite" aria-atomic="true"><span id="step-caption" class="eyebrow">BEFORE YOU START</span><h3 id="guide-headline">Ready for T01?</h3><p id="guide-text"></p><div id="guidance-row" class="guidance-row" data-mood="action"><p class="guidance-speech"><strong>Danffy:</strong> <span id="guidance-cue" class="guidance-cue" role="status"></span></p><button id="show-action" class="guide-button" type="button" hidden>Find control <span aria-hidden="true">&#8599;</span></button></div><details id="error" class="error-details" role="alert" hidden><summary>Technical details</summary><p id="error-detail"></p></details></div></div>
-          <div class="run-actions"><button id="start" data-guide-target="start" class="primary-button" type="button">Start T01</button><button id="cancel" class="secondary-button" type="button" hidden>Cancel run</button><button id="retry-save" data-guide-target="save" class="secondary-button" type="button" hidden>Retry save</button></div>
+          <div class="run-actions"><button id="start" data-guide-target="start" class="primary-button" type="button">Start T01</button><button id="cancel" class="secondary-button" type="button" hidden>Cancel run</button><button id="confirm-reset" class="secondary-button" type="button" hidden>I performed manual reset</button><button id="retry-save" data-guide-target="save" class="secondary-button" type="button" hidden>Retry save</button></div>
           <p id="persistence" class="fine-print" role="status">No run started. Evidence is stored locally.</p>
           <div id="result" data-guide-target="result" class="result" hidden></div>
         </div>
@@ -91,6 +92,7 @@ app.innerHTML = `
             <input id="pressure" type="range" min="1.84" max="2.70" step="0.01" value="2.25" aria-describedby="pressure-hint">
             <div class="range-ends"><span>1.84 bar(a)</span><span>2.70 bar(a)</span></div><p id="pressure-hint" class="action-hint" hidden></p><p id="pressure-error" class="value-error" role="status" hidden></p></div>
             <label id="defrost-control" class="switch-row" data-guide-target="defrost" hidden><span>Defrost request<small id="defrost-hint">Only for T03. Switch on once when prompted. Expect continuous telemetry, DEFROST with a 0% valve command, then NORMAL.</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
+            <label id="fault-test-control" class="switch-row" hidden><span>Sensor fault request<small>F01: switch on when prompted. After FAULT is observed, switch off without resetting.</small></span><input id="fault-test" type="checkbox" role="switch"></label>
             <button id="reset-inputs" data-guide-target="reset" class="secondary-button reset-button" type="button">Reset all practice controls</button>
             <button id="open-simulations" class="simulations-button" type="button" aria-controls="simulation-panel" aria-expanded="false"><span>Optional problem simulations</span><span aria-hidden="true">&#8599;</span></button>
           </fieldset>
@@ -325,20 +327,26 @@ function renderWorkflow(): void {
   const scenario = scenarios.find(s => s.id === selected)!;
   const active = running();
   element('defrost-control').hidden = selected !== 'T03' || mode !== 'MOCK';
+  element('fault-test-control').hidden = selected !== 'F01' || mode !== 'MOCK';
+  element('confirm-reset').hidden = !active || selected !== 'F01' || workflow?.stage !== 'RESET';
+  element<HTMLButtonElement>('confirm-reset').disabled = busy;
   element('steps').dataset.status = workflow?.run.status.toLowerCase() ?? 'ready';
   element('selected-test').textContent = `${selected} / ${scenario.name.toUpperCase()}`;
   setText('run-state', saveFailed ? 'NOT SAVED' : workflow?.run.status ?? 'READY');
   element('run-state').className = `state-badge ${workflow?.run.status.toLowerCase() ?? ''}`;
   const labels = selected === 'T01' ? ['Set inputs', 'Observe', 'Result']
     : selected === 'T02' ? ['Baseline', 'Raise temperature', 'Response', 'Result']
-      : ['Baseline', 'Request', 'Power-down', 'Recovery', 'Result'];
+      : selected === 'F01' ? ['Baseline', 'Fault', 'Remove fault', 'Manual reset', 'Recovery', 'Result']
+        : ['Baseline', 'Request', 'Defrost', 'Recovery', 'Result'];
   const stage = workflow?.stage;
   let index = 0;
   if (stage === 'COMPLETE') index = labels.length - 1;
   else if (selected === 'T01') index = active ? 1 : 0;
   else if (stage === 'STIMULUS') index = 1;
   else if (stage === 'RESPONSE' || stage === 'DEFROST') index = 2;
-  else if (stage === 'RECOVERY') index = 3;
+  else if (stage === 'FAULT') index = 2;
+  else if (stage === 'RESET') index = 3;
+  else if (stage === 'RECOVERY') index = selected === 'F01' ? 4 : 3;
   const steps = labels.map((label, i) => `<li ${i === index ? 'aria-current="step"' : ''} class="${i < index ? 'done' : ''}"><span>${i < index ? '&#10003;' : i + 1}</span>${label}</li>`).join('');
   setHtml('steps', steps);
   const caption = workflow?.stage === 'COMPLETE' ? 'YOUR RESULT' : workflow?.stage ?? 'BEFORE YOU START';
@@ -422,11 +430,17 @@ function renderHighlights(): void {
       cue = 'Use the physical bench controls';
       observing = true;
       action = 'View readings';
+    } else if (selected === 'F01' && ['STIMULUS', 'RESPONSE', 'FAULT', 'RESET', 'RECOVERY'].includes(workflow.stage)) {
+      targets = ['values'];
+      cue = workflow.run.reason;
+      observing = true;
+      action = 'View readings';
     } else if (workflow.stage === 'STIMULUS') {
       targets = [selected === 'T02' ? 'temperature' : 'defrost'];
       cue = 'Your turn';
       action = selected === 'T02' ? 'Find slider' : 'Find switch';
-      hints.temperature = `YOUR TURN / Raise by at least ${config.high_temperature_step_c} C. Keep pressure steady.`;
+      hints.temperature = config.v1 ? 'YOUR TURN / Set +1 C +/- 0.5 C. Keep pressure steady.'
+        : `YOUR TURN / Raise by at least ${config.high_temperature_step_c} C. Keep pressure steady.`;
     } else if (workflow.stage === 'RESPONSE' && selected === 'T03') {
       targets = ['values'];
       cue = 'Waiting for the controller to enter DEFROST';
@@ -495,7 +509,7 @@ function guidance(): [Scene, string, string] {
   if (saveFailed) return ['repair', 'Save before you leave.', 'Download JSON below as a backup, then retry saving.'];
   if (!healthy) return ['repair', 'The service is offline.', 'Start it with npm start, then reconnect here.'];
   if (blockedByInterrupted()) return ['repair', 'There’s an unfinished run.', 'Close the interrupted run in the notebook before starting another.'];
-  if (mode === 'LIVE' && !liveConfig) return ['repair', 'Live mode isn’t ready yet.', 'An adapter and approved setup are required. Choose Mock to practise, or open Help for the checklist.'];
+  if (mode === 'LIVE' && !liveConfig) return ['repair', 'Live tests are locked.', 'Adapter readings can be previewed below. Starting a live test requires an approved reference and setup. Choose Mock to practise.'];
   const invalid = invalidControl();
   if (invalid) return [invalid.id.startsWith('temperature') ? 'temperature' : 'pressure', 'Check the typed value.', 'Use the range shown beside the control. Escape restores the last applied value.'];
   if (!workflow) {
@@ -503,6 +517,7 @@ function guidance(): [Scene, string, string] {
       T01: `Set ${c.target_temperature_c} C and ${c.target_pressure_bar} bar(a), with requests off. I’ll check the steady superheat.`,
       T02: 'Start at the baseline. I’ll tell you when to raise the temperature and watch the valve respond.',
       T03: 'Start with requests off. I’ll tell you when to request defrost once, then check DEFROST, the 0% valve command and NORMAL recovery.',
+      F01: 'Start NORMAL with requests off. Apply a sensor fault, remove it without resetting and verify FAULT stays latched. Then perform and confirm manual reset. The app records your confirmation, not a guaranteed reset pulse.',
     };
     return ['ready', `Let’s check ${selected === 'T03' ? 'defrost' : 'superheat'}.`, intro[selected]];
   }
@@ -516,10 +531,13 @@ function guidance(): [Scene, string, string] {
     return ['repair', recovery.title, recovery.instruction];
   }
   if (run.status === 'ABORTED') return ['ready', 'Stopped, as requested.', 'The partial result is in your notebook. Start again whenever you’re ready.'];
+  if (selected === 'F01' && workflow.stage !== 'BASELINE') {
+    return ['waiting', workflow.stage === 'RESET' ? 'Perform and confirm manual reset.' : 'Checking fault recovery.', workflow.run.reason];
+  }
   const tips: Record<string, [Scene, string, string]> = {
     BASELINE: [Math.abs(simulator.pressure - c.target_pressure_bar) > c.pressure_tolerance_bar && mode === 'MOCK' ? 'pressure' : 'waiting', 'Set it. Then hold steady.', `${c.target_temperature_c} C, ${c.target_pressure_bar} bar(a), requests off. Hold for ${c.baseline_hold_ms / 1000} seconds.`],
     STIMULUS: selected === 'T02'
-      ? ['temperature', 'Turn up the temperature.', `Raise suction temperature by at least ${c.high_temperature_step_c} C. Keep pressure fixed.`]
+      ? ['temperature', 'Turn up the temperature.', c.v1 ? 'Set suction temperature to +1 C +/- 0.5 C. Keep pressure fixed.' : `Raise suction temperature by at least ${c.high_temperature_step_c} C. Keep pressure fixed.`]
       : ['defrost', 'Request one defrost cycle.', 'Turn Defrost request on once. Telemetry should remain available throughout defrost.'],
     RESPONSE: selected === 'T02'
       ? ['response', 'Watching the valve respond.', `Hold the inputs steady. The controller has ${c.high_response_timeout_ms / 1000} seconds to respond.`]
@@ -562,10 +580,12 @@ function renderConfig(): void {
   element('config-summary').innerHTML = `
     <p><strong>${escape(config.id)}</strong> / baseline ${escape(config.baseline_id)}</p>
     <p>Reference: ${escape(config.reference_id)}. Pressure: ${escape(config.pressure_unit)}. App: ${escape(config.controller_app_version)}.</p>
-    <p>${config.approval ? `Approved by ${escape(config.approval.approved_by)} at ${escape(config.approval.approved_at)}.` : 'All numerical criteria here are demonstration choices, not engineering-approved acceptance limits.'}</p>
-    <p>T02: temperature step &ge; ${config.high_temperature_step_c} C, SH rise &ge; ${config.high_sh_increase_k} K, valve rise &ge; ${config.high_valve_increase_pct} percentage points within ${config.high_response_timeout_ms / 1000} s.</p>
-    <p>T03: one accepted defrost request; NORMAL → DEFROST within ${config.defrost_entry_timeout_ms / 1000} s → NORMAL after ${config.defrost_duration_ms / 1000} s +/- ${config.defrost_tolerance_ms / 1000} s. JP's target is 30 s active defrost plus 5 s drip-off, both reported as DEFROST; recovery is separate. The valve command must stay at 0% during both DEFROST phases. Fresh state, valve, alarm, sensor-validity, suction-temperature and pressure data are required throughout; T_SAT and SH may be unavailable only in DEFROST. Missing/stale required data gives ERROR. SH calculations and normal bands are checked before defrost and during another ${config.recovery_hold_ms / 1000} s of NORMAL recovery, not during DEFROST. This validates reported state and command, not physical valve movement or the internal active/drip-off split.</p>
-    <p>F01 fault verification is a separate manual test.</p>`;
+    <p>${config.approval ? `Approved by ${escape(config.approval.approved_by)} at ${escape(config.approval.approved_at)}.` : config.v1 ? 'JP V1.0 numerical rules; independent reference and hardware acceptance remain unapproved. Mock results are practice only.' : 'Legacy draft numerical criteria.'}</p>
+    ${config.v1 ? `<p>Valve command = clamp(${config.v1.valve_gain_pct_per_k} x (SH - ${config.v1.valve_setpoint_k}), 0, 100), tolerance +/- ${config.v1.valve_tolerance_pct} percentage points. DEFROST/FAULT: 0 +/- ${config.v1.closed_valve_tolerance_pct} points. T01 stability: SH peak-to-peak ${config.v1.normal_sh_variation_k} K, valve ${config.v1.normal_valve_variation_pct} points.</p>` : ''}
+    <p>T02: ${config.v1 ? '+1 C +/- 0.5 C, pressure variation at most 0.05 bar' : `temperature step &ge; ${config.high_temperature_step_c} C`}, SH rise &ge; ${config.high_sh_increase_k} K, valve rise &ge; ${config.high_valve_increase_pct} percentage points within ${config.high_response_timeout_ms / 1000} s. Expected opening uses actual SH, not a fixed 48-50% band.</p>
+    <p>T03: one defrost request; NORMAL → DEFROST within ${config.defrost_entry_timeout_ms / 1000} s → NORMAL after ${config.defrost_duration_ms / 1000} s +/- ${config.defrost_tolerance_ms / 1000} s. Fresh state, command, alarm, sensor validity, suction temperature and pressure remain required. SH/T_SAT may be unavailable only in DEFROST; SH regulation is not judged there. DEFROST command: 0 +/- ${config.v1?.closed_valve_tolerance_pct ?? 0} percentage points. Recovery observes current regulation, not the previous opening. This validates reported state and command, not physical valve movement.</p>
+    <p>V1 recovery: 5 continuous seconds of NORMAL, inactive defrost, valid sensors, no fault/alarm and proportional regulation at the current SH. A latched defrost request may remain true.</p>
+    <p>F01 guides fault input, removal while FAULT remains latched, operator-confirmed manual reset and 5-second recovery. The confirmation is stored as an operator statement; a short reset pulse need not be sampled. No PLC writes are made.</p>`;
 }
 
 function renderSample(): void {
@@ -578,6 +598,8 @@ function renderSample(): void {
   const details = sample ? [
     ['Sensor valid', String(sample.SENSOR_VALID)], ['Alarm active', String(sample.ALARM_ACTIVE)],
     ['Defrost request', String(sample.DEFROST_REQUEST)], ['Fault request', String(sample.FAULT_REQUEST)],
+    ['Defrost active', readableBoolean(sample.DEFROST_ACTIVE ?? null)], ['Reset request', readableBoolean(sample.RESET_REQUEST ?? null)],
+    ['Heartbeat', sample.HEARTBEAT == null ? 'Unavailable' : String(sample.HEARTBEAT)],
     ['Reported SMV position', format(sample.SMV_POS, '%')], ['SMV enabled', readableBoolean(sample.SMV_ENABLED)],
     ['SMV configuration error', readableBoolean(sample.SMV_CONFIG_ERROR)],
     ['Physical sensor valid', readableBoolean(sample.PHYSICAL_SENSOR_VALID)],
@@ -769,6 +791,13 @@ async function start(): Promise<void> {
 }
 
 element('start').onclick = () => { void start(); };
+element('confirm-reset').onclick = () => {
+  try {
+    if (mode === 'MOCK') simulator.resetFault();
+    workflow?.confirmManualReset(Date.now());
+    renderWorkflow();
+  } catch (error) { showError(error); }
+};
 element('operator').oninput = renderWorkflow;
 element('show-action').onclick = () => {
   const target = document.querySelector<HTMLElement>('[data-guide-active="true"]');
@@ -848,7 +877,7 @@ element<HTMLSelectElement>('mode').onchange = event => {
   mode = (event.target as HTMLSelectElement).value === 'LIVE' ? 'LIVE' : 'MOCK';
   if (mode === 'LIVE') {
     setSimulationPanelOpen(false);
-    for (const id of ['defrost', 'fault', 'disconnect', 'freeze']) {
+    for (const id of ['defrost', 'fault', 'fault-test', 'disconnect', 'freeze']) {
       element<HTMLInputElement>(id).checked = false;
     }
     simulator.resetDefrost();
@@ -865,7 +894,7 @@ function syncControls(): void {
   simulator.temperature = Number(element<HTMLInputElement>('temperature').value);
   simulator.pressure = Number(element<HTMLInputElement>('pressure').value);
   simulator.defrost = element<HTMLInputElement>('defrost').checked;
-  simulator.fault = element<HTMLInputElement>('fault').checked;
+  simulator.fault = element<HTMLInputElement>('fault').checked || element<HTMLInputElement>('fault-test').checked;
   simulator.connected = !element<HTMLInputElement>('disconnect').checked;
   simulator.freeze = element<HTMLInputElement>('freeze').checked;
   for (const id of ['temperature', 'pressure']) {
@@ -880,7 +909,7 @@ function syncControls(): void {
   }
   renderHighlights();
 }
-for (const id of ['temperature', 'pressure', 'defrost', 'fault', 'disconnect', 'freeze']) {
+for (const id of ['temperature', 'pressure', 'defrost', 'fault', 'fault-test', 'disconnect', 'freeze']) {
   element(id).oninput = () => {
     if (id === 'temperature' || id === 'pressure') resetNumericDraft(id);
     syncControls();
@@ -945,10 +974,11 @@ for (const id of ['temperature', 'pressure']) {
 element('reset-inputs').onclick = () => {
   element<HTMLInputElement>('temperature').value = String(DEMO_CRITERIA.target_temperature_c);
   element<HTMLInputElement>('pressure').value = String(DEMO_CRITERIA.target_pressure_bar);
-  for (const id of ['defrost', 'fault', 'disconnect', 'freeze']) element<HTMLInputElement>(id).checked = false;
+  for (const id of ['defrost', 'fault', 'fault-test', 'disconnect', 'freeze']) element<HTMLInputElement>(id).checked = false;
   simulator.resetDefrost();
   for (const id of ['temperature', 'pressure']) resetNumericDraft(id);
   syncControls();
+  simulator.resetFault();
   renderWorkflow();
 };
 window.addEventListener('beforeunload', event => {
@@ -956,17 +986,21 @@ window.addEventListener('beforeunload', event => {
 });
 
 async function poll(): Promise<void> {
+  const started = performance.now();
   try {
     if (!busy) {
       if (mode === 'MOCK') sample = simulator.sample(Date.now());
-      else if (liveConfig) {
-        try { sample = parseSample(await api<unknown>('/api/telemetry')); }
+      else {
+        try {
+          sample = parseSample(await api<unknown>('/api/telemetry'));
+          element('control-note').textContent = 'Use the physical bench controls. No hardware writes. Live preview does not grant acceptance approval.';
+        }
         catch (error) {
           sample = null;
           if (running()) workflow?.finish('ERROR', `Live telemetry unavailable: ${errorMessage(error)}`, Date.now());
           element('control-note').textContent = `Live telemetry unavailable: ${errorMessage(error)}`;
         }
-      } else sample = null;
+      }
       if (running()) {
         if (sample) workflow?.ingest(sample, Date.now());
         workflow?.tick(Date.now());
@@ -984,7 +1018,7 @@ async function poll(): Promise<void> {
     busy = false;
     showError(error);
   } finally {
-    setTimeout(() => { void poll(); }, 250);
+    setTimeout(() => { void poll(); }, Math.max(0, 250 - (performance.now() - started)));
   }
 }
 
@@ -993,3 +1027,9 @@ renderConfig();
 renderWorkflow();
 void connect();
 void poll();
+setInterval(() => {
+  if (running()) {
+    workflow?.tick(Date.now());
+    renderWorkflow();
+  }
+}, 50);

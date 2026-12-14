@@ -18,6 +18,9 @@ export type ControllerSample = {
     SMV_CONFIG_ERROR: boolean | null;
     PHYSICAL_SENSOR_VALID: boolean | null;
     SIMULATION_MODE: boolean | null;
+    DEFROST_ACTIVE?: boolean | null;
+    RESET_REQUEST?: boolean | null;
+    HEARTBEAT?: number | null;
     APP_VERSION: string | null;
     transport_quality: Quality | null;
     receivedAtMilliseconds: number | null;

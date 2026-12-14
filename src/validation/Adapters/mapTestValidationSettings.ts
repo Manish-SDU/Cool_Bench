@@ -17,6 +17,7 @@ export function mapTestValidationSettings(criteria: Criteria, mode: Mode): TestV
         maximumReadingGapMilliseconds: config.max_sample_age_ms,
         calculationToleranceKelvin: config.sh_tolerance_k,
         setupTimeoutMilliseconds: config.setup_timeout_ms,
+        ...(config.v1 ? { v1: structuredClone(config.v1) } : {}),
         initialConditions: {
             temperatureCelsius: config.target_temperature_c,
             pressureBarAbsolute: config.target_pressure_bar,

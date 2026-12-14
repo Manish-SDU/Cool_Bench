@@ -70,12 +70,13 @@ h2 { font-size: 19px; font-weight: 650; }
 .guide-button:hover span { transform: translate(2px, -2px); }
 .text-button { background: none; border: 0; padding: 10px 4px; min-height: 44px; font-size: 12px; font-weight: 500; color: #545963; text-decoration: none; }
 .text-button:hover:not(:disabled) { color: var(--red); text-decoration: underline; text-underline-offset: 3px; }
-.scenario-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.scenario-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 @media (min-width: 761px) {
   .scenario-grid { transition: grid-template-columns .55s var(--ease); }
-  .scenario-grid:has([data-scenario="T01"][aria-pressed="true"]) { grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr) minmax(0, 1fr); }
-  .scenario-grid:has([data-scenario="T02"][aria-pressed="true"]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr) minmax(0, 1fr); }
-  .scenario-grid:has([data-scenario="T03"][aria-pressed="true"]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.18fr); }
+  .scenario-grid:has([data-scenario="T01"][aria-pressed="true"]) { grid-template-columns: minmax(0, 1.18fr) repeat(3, minmax(0, 1fr)); }
+  .scenario-grid:has([data-scenario="T02"][aria-pressed="true"]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr) repeat(2, minmax(0, 1fr)); }
+  .scenario-grid:has([data-scenario="T03"][aria-pressed="true"]) { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.18fr) minmax(0, 1fr); }
+  .scenario-grid:has([data-scenario="F01"][aria-pressed="true"]) { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.18fr); }
 }
 .scenario-card { position: relative; display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; text-align: left; background: linear-gradient(135deg, #fff, #fcfcfd); border: 1px solid var(--line); border-radius: 16px; padding: 20px 18px; transition: border-color .2s, box-shadow .25s, background .2s; }
 .scenario-card::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: linear-gradient(115deg, transparent 35%, #fff9 50%, transparent 65%); background-size: 260% 100%; background-position: 100% 0; opacity: 0; }
@@ -298,7 +299,7 @@ button.guided-focus { border-radius: 10px; box-shadow: 0 0 0 3px #fff, 0 0 0 4px
   .wrap { margin-top: 24px; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .instruction-box { grid-template-columns: 135px minmax(0, 1fr); }
-  .scenario-grid { gap: 8px; }
+  .scenario-grid { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .scenario-card { grid-template-columns: minmax(0, 1fr); padding: 14px 10px; }
   .scenario-symbol { grid-row: auto; height: 26px; width: 30px; margin-bottom: 8px; }
   .scenario-card strong { padding-right: 0; }

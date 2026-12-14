@@ -1,1 +1,1 @@
-export type WorkflowStage = "BASELINE" | "STIMULUS" | "RESPONSE" | "DEFROST" | "RECOVERY" | "COMPLETE";
+export type WorkflowStage = "BASELINE" | "STIMULUS" | "RESPONSE" | "DEFROST" | "FAULT" | "RESET" | "RECOVERY" | "COMPLETE";

@@ -1,4 +1,4 @@
-import { DEMO_CRITERIA, R513A_DRAFT_POINTS, type Sample } from './contract';
+import { DEMO_CRITERIA, R513A_DRAFT_POINTS, expectedValve, type Criteria, type Sample } from './contract';
 
 function saturationFromTable(pressure: number): number {
   const points = R513A_DRAFT_POINTS;
@@ -20,6 +20,13 @@ export class Simulator {
   private previousDefrost = false;
   private defrostUntil = 0;
   private previousSample: Sample | null = null;
+  private faultLatched = false;
+
+  constructor(private readonly criteria: Criteria = DEMO_CRITERIA) {}
+
+  resetFault(): void {
+    if (!this.fault) this.faultLatched = false;
+  }
 
   resetDefrost(): void {
     this.defrost = false;
@@ -29,23 +36,28 @@ export class Simulator {
 
   sample(now: number): Sample {
     if (this.freeze && this.previousSample) return { ...this.previousSample };
-    const startsDefrost = this.defrost && !this.previousDefrost && !this.fault;
+    if (this.criteria.v1 && this.fault) this.faultLatched = true;
+    const fault = this.fault || this.faultLatched;
+    const startsDefrost = this.defrost && !this.previousDefrost && !fault;
     if (startsDefrost) this.defrostUntil = now + this.defrostDurationMs;
     this.previousDefrost = this.defrost;
-    if (this.fault) this.defrostUntil = 0;
-    const state = this.fault ? 'FAULT' : now < this.defrostUntil ? 'DEFROST' : 'NORMAL';
+    if (fault) this.defrostUntil = 0;
+    const state = fault ? 'FAULT' : now < this.defrostUntil ? 'DEFROST' : 'NORMAL';
     const saturation = Math.round(saturationFromTable(this.pressure) * 100) / 100;
     const sh = this.temperature - saturation;
-    const valve = state !== 'NORMAL' ? 0 : Math.max(0, Math.min(100, 40 + (sh - 6) * 5));
+    const valve = state !== 'NORMAL' ? 0 : this.criteria.v1
+      ? expectedValve(sh, this.criteria.v1) : Math.max(0, Math.min(100, 40 + (sh - 6) * 5));
     const sample: Sample = {
       sample_received_at: new Date(now).toISOString(),
       transport_quality: this.connected ? 'MOCK' : 'DISCONNECTED',
       T_SUCTION: this.temperature, P_EVAP: this.pressure, T_SAT: saturation, SH: sh,
       VALVE_CMD: valve, SMV_POS: valve,
       STATE: state, DEFROST_REQUEST: this.defrost, FAULT_REQUEST: this.fault,
-      SENSOR_VALID: true, ALARM_ACTIVE: this.fault, SMV_ENABLED: true,
+      SENSOR_VALID: true, ALARM_ACTIVE: fault, SMV_ENABLED: true,
       SMV_CONFIG_ERROR: false, PHYSICAL_SENSOR_VALID: true, SIMULATION_MODE: true,
       APP_VERSION: 'synthetic-demo-1',
+      DEFROST_ACTIVE: state === 'DEFROST', RESET_REQUEST: false,
+      HEARTBEAT: Math.floor(now / 250) % 65536,
     };
     this.previousSample = sample;
     return sample;

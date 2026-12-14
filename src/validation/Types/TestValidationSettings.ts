@@ -1,5 +1,6 @@
 import type { PressureTemperatureReferencePoint } from "./PressureTemperatureReferencePoint.js";
 import type { ExpectedQuality } from "./ExpectedQuality.js";
+import type { V1Rules } from "../../contract.js";
 
 export type TestValidationSettings = {
     expectedQuality: ExpectedQuality;
@@ -10,6 +11,7 @@ export type TestValidationSettings = {
     maximumReadingGapMilliseconds: number;
     calculationToleranceKelvin: number;
     setupTimeoutMilliseconds: number;
+    v1?: V1Rules;
 
     initialConditions: {
         temperatureCelsius: number;

@@ -28,5 +28,5 @@ calibration. No operating ranges are invented.
   after those details are supplied.
 
 Fan artwork: [Tyler / Dev3lop on CodePen](https://codepen.io/keamo/pen/WMJvRj),
-adapted under MIT and bundled locally. Open **MIT license** below the fan
-to read the licence and attribution.
+adapted under MIT. Licence and attribution are bundled in
+`dist/fan-license.txt` (Windows package) or `public/fan-license.txt` (source).

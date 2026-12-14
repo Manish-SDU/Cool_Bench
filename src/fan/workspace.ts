@@ -29,8 +29,6 @@ export function mountFanWorkspace(root: HTMLElement, download: Download): void {
         <div id="fan-frame" class="fan-frame" role="img" aria-label="Virtual condenser fan">${fanArtwork}</div>
         <div class="fan-command-readout"><strong id="fan-command-reading"></strong><span>command preview</span></div>
         <button id="fan-pause" class="text-button" type="button" aria-pressed="false">Pause animation</button>
-        <p class="fine-print">Animation follows the displayed command; it is not measured RPM. Live animation will use the command received from Alsmart once mapping is agreed.</p>
-        <p class="fine-print">Artwork: <a href="https://codepen.io/keamo/pen/WMJvRj" target="_blank" rel="noopener noreferrer">Tyler / Dev3lop</a> · <a href="${import.meta.env.BASE_URL}fan-license.txt" target="_blank" rel="noopener noreferrer">MIT license</a></p>
       </div>
     </div>
     <details class="panel fan-output-panel" open><summary>Preview controls (mock only)</summary>

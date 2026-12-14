@@ -437,7 +437,7 @@ def main() -> None:
             publish(sample, args.service)
             if not service_receiving:
                 print(f"[SERVICE_RECEIVED] Telemetry accepted by {args.service}. "
-                      "Check Live controller readings in the local browser; test approval is separate.", flush=True)
+                      "Check Live controller readings in the local browser. Tests do not require approval.", flush=True)
             service_receiving = True
         except HTTPError as exc:
             service_receiving = False

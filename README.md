@@ -24,7 +24,7 @@ The controller connection is read-only.
 
 The online demo is mock only; its notebook stays in your browser.
 **Condenser Fan Control** is a separate preview page; live fan integration
-awaits JP's mapping and criteria. [Fan details](docs/fan-project.md).
+awaits JP's variables and Modbus mapping. [Fan details](docs/fan-project.md).
 
 ## Where things are
 

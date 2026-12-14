@@ -15,11 +15,38 @@ export const DEFAULT_FAN_TELEMETRY: Readonly<FanTelemetry> = Object.freeze({
 });
 
 export const FAN_PENDING = [
-  'Operating ranges, units and pressure basis.',
-  'Modbus addresses, data types and scaling.',
-  'Fan control parameters, limits, hysteresis and response time.',
-  'Acceptance criteria, tolerances and alarm/reset rules.',
+  'Modbus addresses, data types and scaling for the additional Alsmart variables.',
+  'Timing, settling conditions and alarm/reset behaviour for live validation.',
+  'Condensing-temperature reference and how it should be independently verified.',
 ] as const;
+
+export interface FanCheck {
+  expected: number;
+  reported: number;
+  tolerance: number;
+  within_tolerance: boolean;
+}
+
+export function fanPreviewChecks(telemetry: FanTelemetry): {
+  fan_command: FanCheck | null;
+  subcooling: FanCheck | null;
+} {
+  const values = fanReadings(telemetry);
+  const check = (expected: number, reported: number, tolerance: number): FanCheck => ({
+    expected, reported, tolerance, within_tolerance: Math.abs(reported - expected) <= tolerance + 1e-9,
+  });
+  const pressure = values.condensing_pressure_bar;
+  const fan = values.fan_command_pct;
+  const condensing = values.condensing_temperature_c;
+  const liquid = values.liquid_temperature_c;
+  const subcooling = values.subcooling_k;
+  return {
+    fan_command: pressure === null || fan === null ? null
+      : check(Math.max(0, Math.min(100, (pressure - 8) * 25)), fan, 2),
+    subcooling: condensing === null || liquid === null || subcooling === null ? null
+      : check(condensing - liquid, subcooling, 1),
+  };
+}
 
 export function fanMotion(command: number | null): { state: 'running' | 'stopped' | 'unavailable'; period_s: number } {
   if (command === null) return { state: 'unavailable', period_s: 1 };
@@ -45,9 +72,10 @@ export function fanSnapshot(telemetry: FanTelemetry, now: number) {
     status: 'PREVIEW_ONLY',
     official_acceptance: false,
     output_source: 'Manually entered mock controller telemetry; not connected to Alsmart.',
-    calculations_owner: 'Alsmart; the app displays reported values without deriving subcooling or fan control.',
-    pressure_basis: 'Unconfirmed; bar is a preview unit only.',
+    calculations_owner: 'Alsmart; the app compares reported values against independent preview references and does not control the fan.',
+    pressure_basis: 'bar(a)',
     controller_values: fanReadings(telemetry),
+    preview_checks: fanPreviewChecks(telemetry),
     pending_from_jp: [...FAN_PENDING],
   };
 }

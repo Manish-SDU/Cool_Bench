@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FAN_TELEMETRY, fanMotion, fanReadings, fanSnapshot, type FanTelemetry } from '../src/fan/model';
+import { DEFAULT_FAN_TELEMETRY, fanMotion, fanPreviewChecks, fanReadings, fanSnapshot, type FanTelemetry } from '../src/fan/model';
 
 const reported: FanTelemetry = {
   condensing_pressure_bar: 10, condensing_temperature_c: 40,
@@ -45,7 +45,35 @@ describe('Alsmart-owned condenser fan values', () => {
       controller_values: { subcooling_k: 12, fan_command_pct: 35 },
     });
     expect(snapshot).not.toHaveProperty('verdict');
-    expect(snapshot.pending_from_jp).toHaveLength(4);
+    expect(snapshot.preview_checks.fan_command).toMatchObject({ expected: 50, reported: 35, within_tolerance: false });
+  });
+});
+
+describe('fan preview reference comparisons', () => {
+  it.each([[7, 0], [8, 0], [9, 25], [10, 50], [11, 75], [12, 100], [13, 100]])(
+    'uses the specified fan reference at %s bar(a)', (pressure, expected) => {
+      expect(fanPreviewChecks({ ...reported, condensing_pressure_bar: pressure, fan_command_pct: expected }).fan_command)
+        .toMatchObject({ expected, within_tolerance: true });
+    },
+  );
+  it.each([[48, true], [52, true], [47.99, false], [52.01, false]])(
+    'checks command %s against the inclusive 2-point tolerance', (command, within) => {
+      expect(fanPreviewChecks({ ...reported, fan_command_pct: command }).fan_command?.within_tolerance).toBe(within);
+    },
+  );
+  it.each([[14, true], [16, true], [13.99, false], [16.01, false]])(
+    'compares reported subcooling %s against the inclusive 1 K tolerance', (subcooling, within) => {
+      expect(fanPreviewChecks({ ...reported, subcooling_k: subcooling }).subcooling)
+        .toMatchObject({ expected: 15, reported: subcooling, within_tolerance: within });
+    },
+  );
+  it('does not make a check when any of its required values is missing', () => {
+    for (const key of ['condensing_pressure_bar', 'fan_command_pct'] as const) {
+      expect(fanPreviewChecks({ ...reported, [key]: null }).fan_command).toBeNull();
+    }
+    for (const key of ['condensing_temperature_c', 'liquid_temperature_c', 'subcooling_k'] as const) {
+      expect(fanPreviewChecks({ ...reported, [key]: null }).subcooling).toBeNull();
+    }
   });
 });
 

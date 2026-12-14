@@ -11,6 +11,8 @@
 .fan-command-readout strong { font-size: 32px; font-variant-numeric: tabular-nums; }
 .fan-command-readout span { color: var(--muted); font-size: 12px; }
 .fan-display .fine-print { margin-top: 8px; }
+.fan-checks { margin-top: 20px; }
+.fan-checks p { margin-top: 10px; }
 .fan-output-panel { margin-top: 20px; }
 .fan-output-panel summary { cursor: pointer; font-weight: 600; }
 .fan-output-panel > p { margin-top: 12px; }

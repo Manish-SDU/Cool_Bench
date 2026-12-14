@@ -1,7 +1,7 @@
 # Condenser Fan Control
 
 Select **Condenser Fan Control** in the app (on small screens: **Fan**).
-It is a separate page; **V1.0 validation** returns to the unchanged
+It is a separate page; **Controller Tests** returns to the unchanged
 T01/T02/T03/F01 workbench. Switching pages does not cancel a running test.
 
 The page displays condensing pressure, condensing temperature, liquid

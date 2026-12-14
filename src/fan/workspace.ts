@@ -17,9 +17,9 @@ export function mountFanWorkspace(root: HTMLElement, download: Download): void {
   const errors = new Map<string, string>();
   let paused = false;
   root.innerHTML = `
-    <div class="section-heading"><div><h1 id="fan-title">Condenser Fan Control</h1><p>Additional functionality, separate from V1.0 validation.</p></div><span class="pill mock">MOCK PREVIEW</span></div>
+    <div class="section-heading"><div><h1 id="fan-title">Condenser Fan Control</h1><p>Fan monitoring and validation.</p></div><span class="pill mock">MOCK PREVIEW</span></div>
     <p class="notice">Not connected to Alsmart yet. This page previews the layout with manually entered mock controller values. Alsmart owns all control logic and calculations.</p>
-    <p id="fan-v1-running" role="status" hidden>A V1.0 test is running in the background. <a href="#workbench">Return to its instructions.</a></p>
+    <p id="fan-v1-running" role="status" hidden>A controller test is running in the background. <a href="#workbench">Return to its instructions.</a></p>
     <div class="fan-layout">
       <div class="panel fan-readings"><h2>Controller values</h2><dl>
         ${fields.map(field => `<div><dt>${field.label}</dt><dd id="fan-reading-${field.key}"></dd></div>`).join('')}

@@ -42,11 +42,8 @@ app.innerHTML = `
       <div class="header-right"><button id="open-help" type="button" class="help-button" aria-haspopup="dialog">Help</button><img class="danfoss-logo" src="${import.meta.env.BASE_URL}danfoss-logo.svg" alt="Danfoss" width="100" height="42"></div>
     </div>
   </header>
-  <nav class="topnav" aria-label="Sections">
-    <a href="#scenarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Tests</span></a>
-    <a href="#workbench">${benchIcon}<span>Workbench</span></a>
-    <a href="#evidence"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 8h7M9 12h7M9 16h4M3 7h4M3 12h4M3 17h4"/></svg><span>Notebook</span><span id="run-count" class="nav-count">0</span></a>
-    <a href="#workbench" data-fan-back hidden>V1.0 validation</a>
+  <nav class="topnav" aria-label="Pages">
+    <a href="#home">${benchIcon}<span>Controller Tests</span></a>
     <a href="#condenser-fan-control" aria-label="Condenser Fan Control"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 10C3 3 21 3 14 12M14 12c10-3 1 13-2 2M12 14c-2 10-12-5-2-2"/></svg><span class="fan-nav-title">Condenser Fan Control</span><span class="fan-nav-short" aria-hidden="true">Fan</span></a>
   </nav>
   <main class="wrap dashboard-grid" id="home">
@@ -259,8 +256,7 @@ function markNavigation(): void {
   element('condenser-fan-control').hidden = !fanPage;
   document.title = fanPage ? 'COOL-BENCH | Condenser Fan Control' : 'COOL-BENCH | Guided validation';
   document.querySelectorAll<HTMLAnchorElement>('.topnav a').forEach(link => {
-    link.hidden = link.hasAttribute('data-fan-back') ? !fanPage : fanPage && link.hash !== '#condenser-fan-control';
-    if (link.hash === (fanPage ? '#condenser-fan-control' : location.hash || '#scenarios')) link.setAttribute('aria-current', 'location');
+    if (link.hash === (fanPage ? '#condenser-fan-control' : '#home')) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
 }
@@ -655,7 +651,6 @@ function readableBoolean(value: boolean | null): string {
 
 async function refreshHistory(): Promise<void> {
   history = await api<RunSummary[]>('/api/runs');
-  element('run-count').textContent = String(history.length);
   renderHistory();
 }
 

@@ -110,6 +110,21 @@ its expected opening depends on the current superheat.
 - After reset, verify NORMAL operation, valid sensors, no alarm and correct
   valve regulation.
 
+### JP's confirmation (14 December, 16:52)
+
+JP explicitly approved operator confirmation of pressing reset, followed by
+verification of NORMAL, valid sensors and no active alarm. FAULT must remain
+latched after the fault condition is removed and before reset is performed.
+No additional Alsmart reset-functionality changes are required at this time.
+This confirms the implemented F01 approach; it is not evidence that the
+physical controller has passed the test.
+
+JP also confirmed that Markel's prepared R513A pressure-temperature table can
+be used and believes it is on Google Drive. The actual table/file still needs
+to be obtained and checked before its points are loaded into the acceptance
+configuration. The locally supplied thermodynamics PDF discusses the older
+R-410A concept and is not the R513A reference.
+
 ## Implementation and remaining acceptance work (14 December)
 
 Obtain Markel's reference PDF and its table values before using them for

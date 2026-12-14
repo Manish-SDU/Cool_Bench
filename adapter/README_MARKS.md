@@ -31,6 +31,13 @@ history, not unresolved software implementation blockers.
   verified version, approved reference table and approval are configured.
   Markel's PDF and real-controller acceptance are still pending.
 
+At 16:52 on December 14, JP explicitly approved operator-confirmed reset and
+confirmed that no additional Alsmart reset changes are needed now. The
+pre-reset FAULT latch check remains mandatory. JP also confirmed that Markel's
+prepared R513A table can be used and believes it is on Google Drive; obtain
+that file before configuring its values. This closes the reset-design question,
+not the real-controller validation.
+
 The checked-in MDF below predates the new request registers. The additional
 addresses come from Marks's December 14 branch; obtain the matching exported
 MDF from the team rather than treating the older file as the current map.

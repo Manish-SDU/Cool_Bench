@@ -73,6 +73,11 @@ reset pulse need not appear in telemetry. No minimum pre-reset latch duration
 has been specified by JP; the evidence records the observed samples, not an
 invented timing requirement.
 
+JP confirmed this reset approach on 14 December: no additional Alsmart reset
+changes are needed now. He also approved using Markel's prepared R513A table,
+believed to be on Google Drive; the actual file and values still need to be
+obtained and configured.
+
 Historical runs retain their captured draft configuration. New mock runs use
 V1.0 numerical rules with an explicitly unapproved candidate reference.
 

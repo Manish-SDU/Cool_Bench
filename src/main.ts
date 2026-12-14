@@ -9,6 +9,7 @@ import { samplesCsv } from './evidence';
 import { mascot, type Scene } from './mascot';
 import { parseControlValue, recoveryGuide, sliderFill } from './guidance';
 import { DemoStore } from './demo-store';
+import { mountFanWorkspace } from './fan/workspace';
 
 const hostedDemo = import.meta.env.MODE === 'demo';
 const demoStore = hostedDemo ? new DemoStore() : null;
@@ -45,6 +46,7 @@ app.innerHTML = `
     <a href="#scenarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg><span>Tests</span></a>
     <a href="#workbench">${benchIcon}<span>Workbench</span></a>
     <a href="#evidence"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><rect x="5" y="3" width="15" height="18" rx="2"/><path d="M9 8h7M9 12h7M9 16h4M3 7h4M3 12h4M3 17h4"/></svg><span>Notebook</span><span id="run-count" class="nav-count">0</span></a>
+    <a href="#fan-project"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/><path d="M12 10C3 3 21 3 14 12M14 12c10-3 1 13-2 2M12 14c-2 10-12-5-2-2"/></svg><span>Fan project</span></a>
   </nav>
   <main class="wrap dashboard-grid" id="home">
     <div class="dashboard-main">
@@ -123,6 +125,7 @@ app.innerHTML = `
       <p id="notebook-status" class="fine-print" role="status"></p>
       <div id="history" class="history panel"><p>No runs yet.</p></div>
     </section>
+    <section id="fan-project" class="section" aria-labelledby="fan-title"></section>
     <footer class="site-footer">${hostedDemo ? '<a href="https://github.com/Manish-SDU/Cool_Bench/releases/latest" target="_blank" rel="noopener noreferrer">Windows bench download (team access)</a>' : 'Read-only controller connection. Mock results are practice, not live acceptance.'}</footer>
     </div>
   </main>
@@ -132,6 +135,7 @@ app.innerHTML = `
 
 element('open-help').onclick = () => element<HTMLDialogElement>('help-dialog').showModal();
 element('close-help').onclick = () => element<HTMLDialogElement>('help-dialog').close();
+mountFanWorkspace(element('fan-project'), download);
 const simulationPanel = element<HTMLElement>('simulation-panel');
 const workspace = element<HTMLElement>('workbench').querySelector<HTMLElement>('.workspace')!;
 const openSimulations = element<HTMLButtonElement>('open-simulations');

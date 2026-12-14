@@ -23,6 +23,9 @@
 
 The online demo is mock only; its results stay in your browser.
 
+**Fan project:** select **Fan project** in the app for the four-potentiometer
+and animated fan preview. [What works and what JP still needs to provide](docs/fan-project.md).
+
 ## Run from source
 
 Requires Node.js 22.12+ and Python 3.11+.

@@ -35,6 +35,7 @@ jobs:
           cp -r dist server adapter bench-package/
           cp bench.py COOL-BENCH.cmd README.md R513A_PT_table.pdf bench-package/
           cp docs/bench-guide.md bench-package/docs/
+          cp docs/fan-project.md bench-package/docs/
           cp docs/acceptance-criteria.md bench-package/docs/
           cp config/acceptance.example.json bench-package/config/
           cd bench-package

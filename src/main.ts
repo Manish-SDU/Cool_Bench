@@ -22,7 +22,7 @@ const scenarios: { id: Scenario; name: string; description: string }[] = [
 ];
 const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('Application root is missing.');
-const benchIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M12 2v6M7 4.8l10 5.5"/></svg>`;
+const benchIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M5.5 12H7m.4-4.6 1.1 1.1M12 5.5V7m5 5h1.5M12 14l4.5-6M9.5 18h5"/><circle cx="12" cy="14" r="1.3" fill="currentColor"/></svg>`;
 
 const topics: { id: string; question: string; answer: string }[] = [
   { id: 'superheat', question: 'Superheat', answer: 'SH = suction temperature minus saturation temperature. Saturation temperature comes from pressure and the refrigerant reference. The valve regulates this difference.' },
@@ -107,10 +107,10 @@ app.innerHTML = `
         <div id="resize-controls-simulations" class="workbench-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize controls and simulations panels" aria-valuemin="300" aria-valuemax="600" aria-valuenow="400" title="Drag to resize panels; use arrow keys to adjust" hidden></div>
         <aside id="simulation-panel" class="panel simulation-panel" aria-labelledby="simulation-title" hidden>
           <div class="simulation-heading"><div><span class="eyebrow">OPTIONAL / MOCK ONLY</span><h3 id="simulation-title">Problem simulations</h3></div><button id="close-simulations" class="simulation-close" type="button" aria-label="Close problem simulations"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg></button></div>
-          <p class="simulation-description">These switches create a practice failure. Turn them off when you are done, or close this card with the X.</p>
+          <p class="simulation-description">Try one switch at a time during a mock test. Closing this panel only hides it. Use Reset all practice controls before retrying.</p>
           <fieldset id="simulation-controls" class="simulation-list">
             <legend class="sr-only">Choose a problem to simulate</legend>
-            <label class="switch-row" data-guide-target="fault"><span>Controller fault<small id="fault-hint">Simulate a fault or alarm; the test ends with FAIL.</small></span><input id="fault" type="checkbox" role="switch" aria-describedby="fault-hint"></label>
+            <label class="switch-row" data-guide-target="fault"><span>Controller fault<small id="fault-hint">Triggers an alarm and FAIL in T01–T03. F01 tests fault recovery.</small></span><input id="fault" type="checkbox" role="switch" aria-describedby="fault-hint"></label>
             <label class="switch-row"><span>Lost readings<small id="disconnect-hint">Simulate a connection loss; the test ends with ERROR.</small></span><input id="disconnect" type="checkbox" role="switch" aria-describedby="disconnect-hint"></label>
             <label class="switch-row"><span>Stale readings<small id="freeze-hint">Stop timestamp updates; the test ends with ERROR.</small></span><input id="freeze" type="checkbox" role="switch" aria-describedby="freeze-hint"></label>
           </fieldset>

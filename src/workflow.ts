@@ -19,7 +19,6 @@ export class Workflow {
   constructor(scenario: Scenario, mode: Mode, operator: string, criteria: Criteria, now: number, id: string) {
     const config = parseCriteria(criteria);
     if (!operator.trim()) throw new Error('Enter the operator name before starting.');
-    if (mode === 'LIVE' && !config.approval) throw new Error('Live acceptance requires approved criteria.');
     this.progressService = new TestProgressService(scenario, mapTestValidationSettings(config, mode), now);
     this.setupInstruction = `Set suction temperature to ${config.target_temperature_c} C and pressure to ${config.target_pressure_bar} bar(a). Keep requests off, sensors valid, state NORMAL and no alarm.`;
     this.run = {
@@ -29,6 +28,7 @@ export class Workflow {
       config, checks: [], events: [], samples: [],
     };
     this.event(now, 'Run started. Configuration captured; physical controls remain operator-owned.');
+    if (mode === 'LIVE') this.event(now, 'Controller test, not physical acceptance. Approval is not required to run; the captured controller version must remain unchanged.');
   }
 
   getProgress(): TestValidationProgress {
@@ -85,6 +85,12 @@ export class Workflow {
       return;
     }
     const reading = this.readingProcessor.process(sample, now);
+    if (this.run.mode === 'LIVE' && this.run.samples.length === 0) {
+      this.event(now, sample.SIMULATION_MODE === true
+        ? 'Source: controller simulator; not physical acceptance.'
+        : sample.SIMULATION_MODE === false ? 'Source: controller reports physical mode; independent bench verification is still required.'
+          : 'Source: controller simulation mode is unreported; not physical acceptance.');
+    }
     const progress = this.progressService.addReading(reading, now);
     const previous = this.run.samples.at(-1);
     const duplicate = previous !== undefined && Date.parse(previous.sample_received_at) === Date.parse(sample.sample_received_at);

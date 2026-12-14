@@ -142,8 +142,12 @@ the deployed controller and retain timed traces through defrost and recovery.
 Do not silently substitute the candidate mock table for the approved reference.
 
 The current app implements these V1.0 numerical rules. New mock runs use them
-with the supplied reference table but synthetic readings; live tests stay locked until an
-approved local configuration is provided. Historical evidence retains its
+with the supplied reference table but synthetic readings. Controller tests are
+open without approval or a local configuration: built-in JP V1 rules are used,
+and the first fresh controller sample supplies the version pinned for that run.
+Optional local settings override the limits and expected version. Results remain
+non-acceptance evidence; physical setup verification and formal sign-off are separate.
+Historical evidence retains its
 original configuration, including earlier v0.4 draft limits.
 
 Marks's December 14 adapter update exposes active defrost at 7301, defrost

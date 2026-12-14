@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEGACY_CRITERIA as DEMO_CRITERIA, parseCriteria, parseSample, referenceTemperature, type Mode, type Sample, type Scenario } from '../src/contract';
+import { LEGACY_CRITERIA as DEMO_CRITERIA, liveTestCriteria, parseCriteria, parseSample, referenceTemperature, type Mode, type Sample, type Scenario } from '../src/contract';
 import { Simulator } from '../src/simulator';
 import { Workflow } from '../src/workflow';
 import { samplesCsv } from '../src/evidence';
@@ -36,7 +36,7 @@ describe('normalized contract and reference', () => {
     expect(() => referenceTemperature(DEMO_CRITERIA, 2.808)).toThrow('outside');
     expect(() => referenceTemperature(DEMO_CRITERIA, 1.782)).toThrow('outside');
   });
-  it('loads the unapproved provisional mock parameters, so live mode stays locked', () => {
+  it('preserves the unapproved legacy mock parameters', () => {
     expect(DEMO_CRITERIA).toMatchObject({
       approval: null, target_temperature_c: -4, target_pressure_bar: 2.25, sh_tolerance_k: 1,
       normal_sh_min_k: 4, normal_sh_max_k: 8, valve_min_pct: 20, valve_max_pct: 80,
@@ -86,9 +86,39 @@ describe('normalized contract and reference', () => {
 });
 
 describe('run lifecycle and quality gates', () => {
-  it('requires operator identity and live approval', () => {
+  it('requires operator identity, but not live approval', () => {
     expect(() => new Workflow('T01', 'MOCK', ' ', DEMO_CRITERIA, epoch, 'id')).toThrow('operator');
-    expect(() => new Workflow('T01', 'LIVE', 'Manish', DEMO_CRITERIA, epoch, 'id')).toThrow('approved');
+    expect(new Workflow('T01', 'LIVE', 'Manish', DEMO_CRITERIA, epoch, 'id').run.official_acceptance).toBe(false);
+  });
+  it.each([true, false, null])('runs without approval and records the observed version and simulation flag: %s', simulationMode => {
+    const simulator = new Simulator();
+    const first = { ...simulator.sample(epoch), transport_quality: 'LIVE_VALID' as const, APP_VERSION: '7.8.0.0' };
+    const config = liveTestCriteria(null, first, epoch);
+    const workflow = new Workflow('T01', 'LIVE', 'Operator', config, epoch, 'open-controller-test');
+    for (let ms = 0; ms <= config.baseline_hold_ms; ms += 250) {
+      workflow.ingest({ ...simulator.sample(epoch + ms), transport_quality: 'LIVE_VALID', APP_VERSION: '7.8.0.0', SIMULATION_MODE: simulationMode }, epoch + ms);
+    }
+    expect(workflow.run.status).toBe('PASS');
+    expect(workflow.run.config).toMatchObject({ approval: null, controller_app_version: '7.8.0.0' });
+    expect(workflow.run.samples[0]?.SIMULATION_MODE).toBe(simulationMode);
+    expect(workflow.run.events.some(event => event.message.includes(simulationMode === true
+      ? 'Source: controller simulator' : simulationMode === false ? 'Source: controller reports physical mode' : 'Source: controller simulation mode is unreported'))).toBe(true);
+    expect(workflow.run.official_acceptance).toBe(false);
+  });
+  it('keeps configured version checks and rejects version changes during an open run', () => {
+    const sample = { ...new Simulator().sample(epoch), transport_quality: 'LIVE_VALID' as const };
+    expect(liveTestCriteria(DEMO_CRITERIA, { ...sample, APP_VERSION: 'other' }, epoch).controller_app_version).toBe(DEMO_CRITERIA.controller_app_version);
+    const config = liveTestCriteria(null, sample, epoch);
+    const workflow = new Workflow('T01', 'LIVE', 'Operator', config, epoch, 'version-change');
+    workflow.ingest({ ...sample, APP_VERSION: 'changed' }, epoch);
+    expect(workflow.run.status).toBe('ERROR');
+  });
+  it.each([null, 'MOCK', 'STALE', 'DISCONNECTED', 'old', 'future'] as const)('does not replace connection errors with an open-run configuration: %s', invalid => {
+    const sample = { ...new Simulator().sample(epoch), transport_quality: 'LIVE_VALID' as const };
+    const input: Sample | null = invalid === null ? null : invalid === 'old' ? { ...sample, sample_received_at: new Date(epoch - 1001).toISOString() }
+      : invalid === 'future' ? { ...sample, sample_received_at: new Date(epoch + 501).toISOString() }
+        : { ...sample, transport_quality: invalid };
+    expect(() => liveTestCriteria(null, input, epoch)).toThrow();
   });
   it('snapshots run configuration instead of sharing mutable settings', () => {
     const h = harness();

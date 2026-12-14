@@ -1,48 +1,42 @@
 # Bench quick start
 
-1. Install Python 3.11+. [Download](https://github.com/Manish-SDU/Cool_Bench/releases/latest)
-   and extract the Windows ZIP. Repository access is required.
-2. Open `COOL-BENCH.cmd`, choose **1** and keep the window open.
-3. In a second menu, choose **2** once to install adapter dependencies
-   (internet required), then **3** to enter the controller IP.
-4. Select **Live controller**. Compare its readings with Alsmart.
-5. Copy `config\acceptance.example.json` to `config\acceptance.local.json`.
-   Set the verified controller version and genuine setup approval.
-   Reload/reconnect. Preview works before approval; live tests stay locked.
+1. Install Python 3.11+, [download](https://github.com/Manish-SDU/Cool_Bench/releases/latest)
+   and extract the Windows ZIP. Stop older COOL-BENCH terminals first.
+2. Open `COOL-BENCH.cmd`, choose **4** and keep that window open.
+   Dependencies are installed automatically if missing; first-time setup needs internet.
+3. Enter the controller IP, or press Enter for the simulator on this PC.
+4. The local browser opens in **Live controller**. Wait for fresh readings,
+   enter your name, choose a test and press **Start**.
 
-## Terminal updates, but the app says tests are locked
+No approval file or manual configuration is required. All four V1 workflows
+are available with fresh controller data. Built-in JP V1 criteria and Markel's
+bar(a) R513A table are included. The reported `APP_VERSION` is captured at Start
+and must stay unchanged. `config\acceptance.local.json` is optional: if supplied,
+its limits and expected version are used and must be valid; approval may be null.
 
-The lock is **setup approval**, not proof of a connection failure.
-Open **http://127.0.0.1:8765** on the same PC, select **Live controller**
-and check **Controller readings**, even while Start is locked.
+Runs with controller simulation enabled are labelled **controller simulator**.
+All runs remain **not physical acceptance**, even when PASS. The test team owns
+bench verification and formal sign-off; missing, stale or invalid telemetry
+still produces an error, never a fabricated pass.
 
-- `[LIVE_VALID]` proves the adapter read the controller, not delivery to the app.
-- `[SERVICE_RECEIVED]` confirms the local service accepted a sample.
-- **Live data reached this browser** confirms browser delivery. Compare one
-  safe changing input with Alsmart; check heartbeat and `APP_VERSION`.
-- No fresh readings: keep menu **1** and **3** open and send any publishing error.
-- The Alsmart **BASIC TEMPLATE APP / VER 7.08** screen alone does not establish
-  the loaded project revision. Confirm the reported `APP_VERSION` and loaded
-  project/revision with Marks; do not approve the setup from that screen.
+## Connection problems
 
-FAULT with valid sensors and the fault request off supports the latch check.
-INIT after a reset request is not yet a passed reset test: observe NORMAL,
-valid sensors and no alarm continuously for the required recovery interval.
+- `[LIVE_VALID]`: the adapter read the controller.
+- `[SERVICE_RECEIVED]`: the local service accepted a sample.
+- **Live data reached this browser**: browser delivery is confirmed.
+  Compare one safe input change with Alsmart; check heartbeat and `APP_VERSION`.
+- No fresh data: check controller/simulator availability and the IP address.
+  Check terminal errors. The service defaults to <http://127.0.0.1:8765>.
+- Port busy: stop the older COOL-BENCH terminal before starting the new ZIP.
+  Never close unrelated processes.
 
-The adapter only reads. Use physical controls for inputs and reset.
-Defaults: unit 255, address offset -1, big word order, bar(a).
-See [adapter commands and mapping](../adapter/README_MARKS.md) before changing them.
-Stop each terminal with `Ctrl+C`. Do not expose port 8765 to the internet.
+Options **1** (app), **2** (adapter setup) and **3** (adapter in another window)
+remain available for advanced use. Default Modbus settings: port 502, unit 255,
+address offset -1, big word order. See [adapter settings](../adapter/README_MARKS.md).
+The adapter never writes. Use the controller or bench controls for inputs/reset.
+`Ctrl+C` in the combined window stops both app and adapter. Do not expose port 8765.
 
-## Who does what
-
-- **Marks:** check the running controller version and compare Alsmart,
-  adapter and app readings. Send the version and a matching screenshot.
-- **JP / setup owner:** approve the actual setup and safe test procedure.
-- **Matúš / test team:** run the tests and save the real results.
-- **Manish:** maintain the app and help with app/configuration errors.
-
-## Tests
+## Tests and responsibilities
 
 Start at -4 C and 2.25 bar(a), requests off and valid sensors.
 Follow the app prompts and the [full criteria](acceptance-criteria.md).
@@ -54,12 +48,13 @@ Follow the app prompts and the [full criteria](acceptance-criteria.md).
 | T03 | Trigger defrost once; observe entry, 35 +/- 2 s duration and recovery. |
 | F01 | Apply fault, remove it and observe FAULT still latched. Physically reset, then press **I performed manual reset**. |
 
-Export JSON and samples CSV after each run. Include the version and physical
-observations. Mock results are not physical test results.
+- **Marks:** verify controller mapping/build and compare Alsmart, adapter and app.
+- **JP:** prepare/verify the physical bench and safe test procedure; define fan mapping/criteria.
+- **Matus / test team:** run integrated tests, export JSON/CSV and review real results.
+- **Manish:** software maintenance; no individual permission is needed to use it.
 
 ## Saved results
 
 - Local app: `data\runs\results.sqlite3`. Stop the app before backing up `data\runs`.
-- Online demo: this browser only. Export before clearing browser data.
+- Online demo: browser only. Export before clearing browser data.
 - **NOT SAVED:** keep the page open, download JSON, fix storage and retry saving.
-- Port busy: use the existing app or stop its own terminal.

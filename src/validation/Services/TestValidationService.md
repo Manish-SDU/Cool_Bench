@@ -47,9 +47,15 @@ const validator = new TestValidationService(settings);
 
 The mode argument must be MOCK or LIVE. MOCK requires transport_quality = MOCK; LIVE requires LIVE_VALID. STALE and DISCONNECTED are never accepted. expectedControllerAppVersion comes from Criteria.controller_app_version, without a fallback. Missing or invalid expected-quality/version settings return ERROR.
 
+The app's `liveTestCriteria` prepares controller-test criteria before constructing
+the workflow. With no local configuration it uses the built-in JP V1 rules and
+captures the first fresh sample's APP_VERSION. This is observation, not independent
+build verification. A supplied configuration retains its expected version.
+Approval is metadata, not permission to run; all runs remain non-acceptance evidence.
+
 Both imports are available from the validation index. The mapper validates and copies the app configuration; it does not supply a second set of defaults. The service also copies its settings, so later changes to the original configuration do not change an existing service. Create a new service for a different configuration.
 
-Starting conditions, tolerances, normal bands, T02 increases and deadlines, and T03 timings all come from Criteria. defrost_entry_timeout_ms replaces powerdown_entry_timeout_ms and maps to maximumEntryTimeMilliseconds; duration and tolerance bound the observed DEFROST interval. maximumReadingAgeMilliseconds and maximumReadingGapMilliseconds both use max_sample_age_ms and apply throughout T03 without blackout exceptions. setupTimeoutMilliseconds also comes from Criteria. Approval remains the responsibility of the app; the mapper does not approve a draft or enable live mode.
+Starting conditions, tolerances, normal bands, T02 increases and deadlines, and T03 timings all come from Criteria. defrost_entry_timeout_ms replaces powerdown_entry_timeout_ms and maps to maximumEntryTimeMilliseconds; duration and tolerance bound the observed DEFROST interval. maximumReadingAgeMilliseconds and maximumReadingGapMilliseconds both use max_sample_age_ms and apply throughout T03 without blackout exceptions. setupTimeoutMilliseconds also comes from Criteria. The mapper does not approve a draft or grant physical acceptance.
 
 The development configuration is an unapproved mock draft using R513A with a dew-point saturation reference, as the current working basis. Gustavo's revised reference table and final accepted test values still need review; the mock table must not be used for live acceptance. The 20-80% normal valve band is still provisional; the 5 K T02 superheat response and 5-percentage-point valve response within 5 seconds must be verified against the implemented PI control. The normal valve-command range is unconfirmed. The 3 K / 12 K values are operating limits for now, not automatic sensor faults or approved acceptance limits.
 

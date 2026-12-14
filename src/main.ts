@@ -1,7 +1,7 @@
 import './style.css';
 import {
   DEMO_CRITERIA, type Criteria, type Mode, type Run, type Sample, type Scenario,
-  isRecord, parseCriteria, parseSample,
+  isRecord, liveTestCriteria, parseCriteria, parseSample,
 } from './contract';
 import { Simulator } from './simulator';
 import { Workflow } from './workflow';
@@ -30,8 +30,8 @@ const topics: { id: string; question: string; answer: string }[] = [
   { id: 'verdicts', question: 'Results', answer: 'PASS: all checks met. FAIL: valid data, wrong response. ERROR: the run could not be judged. ABORTED: cancelled. Mock results test this app, not the real controller.' },
   { id: 'valve', question: 'Valve command', answer: 'The requested valve opening, from 0 to 100%. It is not a measured position; the bench has no position sensor.' },
   { id: 'live', question: 'Going live', answer: hostedDemo
-    ? 'This public demo cannot connect to a controller. The bench team runs the local Windows package on the PC connected to Alsmart. Real runs require Marks’s adapter, verified configuration and hardware approval. Demo notebooks are not shared with the bench.'
-    : 'Live mode needs Marks’s adapter, approved limits in config/acceptance.local.json, and hardware sign-off. This app reads telemetry only; physical inputs remain operator-controlled.' },
+    ? 'This public demo cannot connect to a controller. Download the Windows app and choose 4 to start the local app and adapter together. No approval file is needed to run tests. Demo notebooks are not shared with the bench.'
+    : 'Choose 4 in COOL-BENCH.cmd to start the app and read-only adapter together. Enter your name and start a test when fresh controller data arrives. Built-in JP V1 rules are used unless a local configuration is supplied. Runs are not physical acceptance.' },
   { id: 'notebook', question: 'Notebook cleanup', answer: 'Delete individual completed mock runs or use Clear mock runs. Download a backup first if needed. Live evidence and running tests cannot be deleted.' },
 ];
 
@@ -129,7 +129,7 @@ app.innerHTML = `
     </section>
     </div>
     <section id="condenser-fan-control" class="section" aria-labelledby="fan-title" hidden></section>
-    <footer class="site-footer">${hostedDemo ? '<a href="https://github.com/Manish-SDU/Cool_Bench/releases/latest" target="_blank" rel="noopener noreferrer">Windows bench download (team access)</a>' : 'Read-only controller connection. Mock results are practice, not live acceptance.'}</footer>
+    <footer class="site-footer">${hostedDemo ? '<a href="https://github.com/Manish-SDU/Cool_Bench/releases/latest" target="_blank" rel="noopener noreferrer">Download Windows app</a>' : 'Read-only controller connection. Test results are not physical acceptance.'}</footer>
     </div>
   </main>
   <dialog id="help-dialog" aria-labelledby="help-title"><div class="dialog-heading"><h2 id="help-title">A little help.</h2><button id="close-help" class="secondary-button" type="button" autofocus>Done</button></div><p class="dialog-intro">Follow the instruction, then the highlighted control. Optional technical limits are below.</p>${topics.map(t => `<details class="help-topic"><summary>${t.question}</summary><p>${t.answer}</p></details>`).join('')}<details class="help-topic"><summary>Technical test limits (optional)</summary><p id="criteria-summary"></p><div id="config-summary"></div></details></dialog>
@@ -314,7 +314,7 @@ async function api<T>(path: string, value?: unknown): Promise<T> {
 
 const simulator = new Simulator();
 let selected: Scenario = 'T01';
-let mode: Mode = 'MOCK';
+let mode: Mode = !hostedDemo && new URLSearchParams(location.search).get('mode') === 'LIVE' ? 'LIVE' : 'MOCK';
 let liveConfig: Criteria | null = null;
 let config: Criteria = structuredClone(DEMO_CRITERIA);
 let workflow: Workflow | null = null;
@@ -331,6 +331,12 @@ let pendingDeletion: string[] = [];
 type RunSummary = Pick<Run, 'run_id' | 'scenario' | 'mode' | 'operator' | 'started_at' | 'ended_at' | 'status' | 'reason' | 'official_acceptance'>;
 
 function running(): boolean { return workflow?.run.status === 'RUNNING'; }
+function waitingForLiveData(): boolean {
+  if (mode !== 'LIVE') return false;
+  if (!sample || sample.transport_quality !== 'LIVE_VALID') return true;
+  const age = Date.now() - Date.parse(sample.sample_received_at);
+  return age < -500 || age > config.max_sample_age_ms;
+}
 function blockedByInterrupted(): boolean {
   return history.some(run => run.status === 'RUNNING' && run.run_id !== workflow?.run.run_id);
 }
@@ -374,7 +380,7 @@ function renderWorkflow(): void {
     ? caption
     : `<span class="danffy-name">DANFFY</span> / ${escape(caption)}`);
   setText('criteria-summary', `Baseline hold ${config.baseline_hold_ms / 1000} s; temperature tolerance +/- ${config.temperature_tolerance_c} C; pressure +/- ${config.pressure_tolerance_bar} bar; SH reference +/- ${config.sh_tolerance_k} K.`);
-  element<HTMLButtonElement>('start').disabled = active || busy || !healthy || saveFailed || awaitingFinalSave() || blockedByInterrupted() || invalidControl() !== null || !element<HTMLInputElement>('operator').value.trim() || (mode === 'LIVE' && !liveConfig);
+  element<HTMLButtonElement>('start').disabled = active || busy || !healthy || saveFailed || awaitingFinalSave() || blockedByInterrupted() || invalidControl() !== null || !element<HTMLInputElement>('operator').value.trim() || waitingForLiveData();
   setText('start', workflow && !active ? `Run ${selected} again` : `Start ${selected}`);
   element('start').hidden = active;
   element<HTMLButtonElement>('cancel').disabled = !active || busy;
@@ -394,7 +400,7 @@ function renderWorkflow(): void {
   if (workflow && workflow.run.status !== 'RUNNING' && renderedResultId !== workflow.run.run_id) {
     const run = workflow.run;
     result.dataset.verdict = run.status.toLowerCase();
-    result.innerHTML = `<div class="result-heading"><strong class="verdict ${run.status.toLowerCase()}">${escape(run.status)}</strong><span>${run.mode === 'MOCK' ? 'PRACTICE RESULT' : 'LIVE RUN / REVIEW REQUIRED'}</span></div>
+    result.innerHTML = `<div class="result-heading"><strong class="verdict ${run.status.toLowerCase()}">${escape(run.status)}</strong><span>${run.mode === 'MOCK' ? 'PRACTICE RESULT' : run.samples.some(reading => reading.SIMULATION_MODE === true) ? 'CONTROLLER SIMULATOR / NOT PHYSICAL ACCEPTANCE' : 'CONTROLLER TEST / REVIEW REQUIRED'}</span></div>
       ${run.status === 'ERROR' ? `<details class="result-reason"><summary>Why this run stopped</summary><p>${escape(run.reason)}</p></details>` : `<p>${escape(run.reason)}</p>`}${run.checks.length ? `<details class="result-checks" ${run.status === 'FAIL' ? 'open' : ''}><summary>${run.checks.filter(check => check.passed).length} of ${run.checks.length} checks passed</summary><ul class="check-list">${run.checks.map(check => `<li><span class="${check.passed ? 'check-pass' : 'check-fail'}">${check.passed ? '&#10003;' : '&#215;'}</span><div><strong>${escape(check.name)}</strong><small>${escape(check.reason)}</small></div></li>`).join('')}</ul></details>` : ''}
       <div class="result-actions"><button class="secondary-button" type="button" id="export-json">Download JSON</button><button class="text-button" type="button" id="export-csv">Download samples CSV</button></div><p class="fine-print mono">Run ${escape(run.run_id)}</p>`;
     element('export-json').onclick = () => downloadRun(run);
@@ -437,9 +443,9 @@ function renderHighlights(): void {
       observing = targets[0] === 'result';
       cue = workflow.run.status === 'PASS' ? 'Checks complete. Your result is below.' : 'Review before your next run';
       action = targets[0] === 'reset' ? 'Go to reset' : 'View result';
-    } else if (mode === 'LIVE' && !liveConfig) {
+    } else if (waitingForLiveData()) {
       targets = ['values'];
-      cue = 'Preview live readings below; test approval is separate';
+      cue = 'Waiting for fresh controller data; check the adapter';
       action = 'View readings';
       observing = true;
     } else if (!workflow) {
@@ -514,7 +520,7 @@ function renderHighlights(): void {
   element('guidance-row').hidden = targets.includes('operator') && cue === 'First, add your name';
   element('guidance-cue').dataset.state = observing ? 'observing' : 'action';
   const attention = saveFailed || !healthy || blockedByInterrupted() || invalidControl() !== null
-    || (mode === 'LIVE' && !liveConfig) || workflow?.run.status === 'ERROR' || workflow?.run.status === 'FAIL';
+    || waitingForLiveData() || workflow?.run.status === 'ERROR' || workflow?.run.status === 'FAIL';
   element('guidance-row').dataset.mood = attention ? 'attention' : workflow?.run.status === 'PASS'
     ? 'success' : observing ? running() ? 'watching' : 'ready' : 'action';
   setHtml('show-action', `${escape(action)} <span aria-hidden="true">&#8599;</span>`);
@@ -532,7 +538,7 @@ function guidance(): [Scene, string, string] {
     ? ['repair', 'Browser storage is unavailable.', 'Allow storage for this site and reconnect. If storage is full, export existing runs before clearing space. Nothing is saved to a shared server.']
     : ['repair', 'The service is offline.', 'Start it with npm start, then reconnect here.'];
   if (blockedByInterrupted()) return ['repair', 'There’s an unfinished run.', 'Close the interrupted run in the notebook before starting another.'];
-  if (mode === 'LIVE' && !liveConfig) return ['repair', 'Preview live readings; tests need approval.', 'The approval lock does not mean the adapter is disconnected. Check Controller readings below. JP must approve the actual setup before live tests can start.'];
+  if (!workflow && waitingForLiveData()) return ['repair', 'Waiting for controller readings.', 'Start the app and adapter together with menu option 4. Tests become available when fresh live data arrives. No approval file is required.'];
   const invalid = invalidControl();
   if (invalid) return [invalid.id.startsWith('temperature') ? 'temperature' : 'pressure', 'Check the typed value.', 'Use the range shown beside the control. Escape restores the last applied value.'];
   if (!workflow) {
@@ -575,7 +581,7 @@ function renderGuide(): void {
   const [scene, defaultHeadline, defaultText] = guidance();
   const needsName = !workflow && !element<HTMLInputElement>('operator').value.trim()
     && healthy && !saveFailed && !blockedByInterrupted() && invalidControl() === null
-    && (mode !== 'LIVE' || liveConfig !== null);
+    && !waitingForLiveData();
   const headline = needsName ? 'First, add your name.' : defaultHeadline;
   const text = needsName ? 'Then choose a test and press Start. I’ll guide you through the steps.' : defaultText;
   element('instruction-box').dataset.tone = saveFailed || !healthy || blockedByInterrupted() || workflow?.run.status === 'ERROR' || workflow?.run.status === 'FAIL'
@@ -584,16 +590,16 @@ function renderGuide(): void {
   setText('guide-headline', headline);
   setText('guide-text', text);
   element('reconnect').hidden = healthy;
-  if (healthy && !(mode === 'LIVE' && !liveConfig)) element('notice').hidden = true;
+  if (healthy) element('notice').hidden = true;
 }
 
 function renderConfig(): void {
-  element('mode-label').textContent = hostedDemo ? 'Mock only' : mode === 'MOCK' ? 'Mock practice' : liveConfig ? 'Live / read-only' : 'Live / locked';
+  element('mode-label').textContent = hostedDemo ? 'Mock only' : mode === 'MOCK' ? 'Mock practice' : 'Controller test / read-only';
   element('mode-label').className = `pill ${mode === 'MOCK' ? 'mock' : ''}`;
   element('notice').textContent = mode === 'MOCK'
     ? 'Practice mode. No hardware connected.'
-    : liveConfig ? 'Use physical controls. This app only reads telemetry.' : 'Live mode needs an approved setup. Open Help for details.';
-  element('notice').hidden = healthy && (mode === 'MOCK' || liveConfig !== null);
+    : 'Controller tests are open. Use the controller or bench controls; this app only reads telemetry.';
+  element('notice').hidden = healthy;
   element<HTMLFieldSetElement>('mock-controls').disabled = mode === 'LIVE';
   element<HTMLFieldSetElement>('simulation-controls').disabled = mode === 'LIVE';
   element('controls-title').textContent = mode === 'MOCK' ? 'Virtual controls' : 'Physical controls';
@@ -629,11 +635,12 @@ function renderSample(): void {
     ['Controller simulation mode', readableBoolean(sample.SIMULATION_MODE)],
   ] : [];
   setHtml('values-details', details.map(([name, value]) => `<div><dt>${name}</dt><dd>${escape(value)}</dd></div>`).join(''));
-  const stale = sample && Date.now() - Date.parse(sample.sample_received_at) > config.max_sample_age_ms;
+  const stale = sample && (Date.now() - Date.parse(sample.sample_received_at) > config.max_sample_age_ms
+    || Date.now() - Date.parse(sample.sample_received_at) < -500);
   element('live-preview-status').hidden = mode !== 'LIVE';
   setText('live-preview-status', sample && !stale && sample.transport_quality === 'LIVE_VALID'
-    ? `Live data reached this browser. Controller APP_VERSION: ${sample.APP_VERSION}. Heartbeat: ${sample.HEARTBEAT ?? 'unavailable'}. This confirms telemetry delivery, not setup approval or physical acceptance.`
-    : 'No fresh LIVE_VALID telemetry in this browser. Keep the local app (menu 1) and adapter (menu 3) open on the same PC. Check the adapter for publishing errors; a terminal reading alone does not confirm delivery.');
+    ? `Live data reached this browser. APP_VERSION: ${sample.APP_VERSION}. Heartbeat: ${sample.HEARTBEAT ?? 'unavailable'}. Source: ${sample.SIMULATION_MODE === true ? 'controller simulator' : sample.SIMULATION_MODE === false ? 'physical controller' : 'simulation mode unreported'}. Tests are available without approval; results are not physical acceptance.`
+    : 'No fresh LIVE_VALID telemetry in this browser. Choose menu 4 to start the local app and adapter together, or keep menus 1 and 3 open. Check the adapter for publishing errors.');
   element('quality').textContent = stale ? 'STALE' : sample?.transport_quality ?? 'DISCONNECTED';
   element('sample-time').textContent = sample ? `Received ${new Date(sample.sample_received_at).toLocaleTimeString()} / ${sample.APP_VERSION}` : 'No usable telemetry. Start is blocked without a service connection.';
 }
@@ -788,7 +795,6 @@ async function connect(): Promise<void> {
     await api('/api/health');
     const result = await api<{ live_config: unknown }>('/api/config');
     liveConfig = result.live_config === null ? null : parseCriteria(result.live_config);
-    if (liveConfig && !liveConfig.approval) throw new Error('The live configuration has not been approved.');
     healthy = true;
     config = mode === 'LIVE' && liveConfig ? liveConfig : structuredClone(DEMO_CRITERIA);
     await refreshHistory();
@@ -808,6 +814,10 @@ async function connect(): Promise<void> {
 async function start(): Promise<void> {
   if (element<HTMLButtonElement>('start').disabled) return;
   try {
+    if (mode === 'LIVE') {
+      config = liveTestCriteria(liveConfig, sample, Date.now());
+      renderConfig();
+    }
     workflow = new Workflow(selected, mode, element<HTMLInputElement>('operator').value, config, Date.now(), crypto.randomUUID());
     savedTerminalId = null;
     busy = true;
@@ -1022,7 +1032,7 @@ async function poll(): Promise<void> {
       else {
         try {
           sample = parseSample(await api<unknown>('/api/telemetry'));
-          element('control-note').textContent = 'Use the physical bench controls. No hardware writes. Live preview does not grant acceptance approval.';
+          element('control-note').textContent = 'Use the controller or physical bench controls. No hardware writes. Tests do not require approval; results are not physical acceptance.';
         }
         catch (error) {
           sample = null;
@@ -1052,6 +1062,7 @@ async function poll(): Promise<void> {
 }
 
 syncControls();
+element<HTMLSelectElement>('mode').value = mode;
 renderConfig();
 renderWorkflow();
 void connect();

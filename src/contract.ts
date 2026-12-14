@@ -222,7 +222,7 @@ export const R513A_REFERENCE_POINTS: [number, number][] = [
 // Draft values from "COOL-BENCH Test Parameters v0.4" with JP's 17 Nov clarifications.
 // The controller mapping, final acceptance values and approval remain pending.
 // The 20-80 % valve band is carried over from v0.1 until the control law is confirmed.
-// Unapproved: approval stays null, so live mode remains locked.
+// Approval metadata is independent of permission to run diagnostic tests.
 export const LEGACY_CRITERIA: Criteria = {
   id: 'TEST-PARAMS-v0.4-T03-POWERED-ON-DRAFT', baseline_id: 'Test Parameters v0.4 + JP controller/T03 clarification (17 Nov 2026); acceptance pending', approval: null,
   controller_app_version: 'synthetic-demo-1',
@@ -253,6 +253,23 @@ export const DEMO_CRITERIA: Criteria = {
     normal_valve_variation_pct: 3, high_pressure_variation_bar: 0.05,
   },
 };
+
+export function liveTestCriteria(configured: Criteria | null, first: Sample | null, now: number): Criteria {
+  if (!first) throw new Error('No controller readings yet. Start the read-only adapter and wait for live data.');
+  const sample = parseSample(first);
+  const age = now - Date.parse(sample.sample_received_at);
+  const maxAge = configured?.max_sample_age_ms ?? DEMO_CRITERIA.max_sample_age_ms;
+  if (sample.transport_quality !== 'LIVE_VALID' || age < -500 || age > maxAge) {
+    throw new Error('Fresh LIVE_VALID controller readings are required. Check the adapter connection and PC clock.');
+  }
+  if (configured) return parseCriteria(configured);
+  return parseCriteria({
+    ...DEMO_CRITERIA,
+    id: 'COOL-BENCH-V1.0-CONTROLLER-TEST',
+    controller_app_version: sample.APP_VERSION,
+    approval: null,
+  });
+}
 
 export function expectedValve(superheat: number, rules: V1Rules): number {
   return Math.max(0, Math.min(100, rules.valve_gain_pct_per_k * (superheat - rules.valve_setpoint_k)));

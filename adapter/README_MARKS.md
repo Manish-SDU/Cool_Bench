@@ -1,7 +1,13 @@
 # Controller connection
 
-Start the app first. In a second `COOL-BENCH.cmd`, choose **2** once for setup,
-then **3** to start the read-only adapter.
+Open `COOL-BENCH.cmd` and choose **4** to start the app and read-only adapter
+together. Setup is automatic if dependencies are missing. Enter the controller
+IP, or press Enter for the simulator on this PC. Live controller is selected
+automatically. Enter your name and start a test when fresh data arrives.
+No approval file is required.
+
+For separate terminals, choose **1** for the app, **2** once for adapter setup,
+then **3** in another menu.
 
 For custom settings, replace `CONTROLLER_IP` below:
 
@@ -23,14 +29,17 @@ No controller writes are made.
    app. Compare state, alarms and sensor validity too. Send a matching screenshot.
    This checks the whole controller -> adapter -> app path, not just the adapter.
 
-This is not a request for new controller code. Live test approval is separate.
+This is not a request for new controller code. Build/mapping verification
+remains the team's responsibility, but does not require software permission.
+Without custom configuration, the observed app version is captured at Start
+and must remain unchanged. Formal physical acceptance is separate from all runs.
 
 The terminal now prints `APP_VERSION`. `[LIVE_VALID]` means the controller
 was read; `[SERVICE_RECEIVED]` means the local service accepted telemetry
 (logged on first delivery and recovery). Neither alone proves browser delivery.
 In **Live controller**, check **Live data reached this browser** under
-**Controller readings** and compare a safe input change. The approval lock
-blocks tests, not the live preview. See the [troubleshooting steps](../docs/bench-guide.md).
+**Controller readings** and compare a safe input change. Tests are open with
+fresh data; no approval lock remains. See the [troubleshooting steps](../docs/bench-guide.md).
 
 ## Register map
 

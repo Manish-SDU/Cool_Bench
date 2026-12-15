@@ -367,8 +367,8 @@ button.guided-focus { border-radius: 10px; box-shadow: 0 0 0 3px #fff, 0 0 0 4px
   .workbench-resizer { position: relative; display: grid; place-items: center; min-width: 12px; padding: 0; border: 0; background: transparent; cursor: col-resize; touch-action: none; }
   #resize-controls-simulations { display: none; }
   .workbench-resizer::before { content: ""; width: 3px; height: 42px; border-radius: 4px; background: #b4232f; }
-  .workspace[data-resizing="true"] { user-select: none; }
-  .workspace[data-resizing="true"] *, .workspace[data-resizing="true"] { transition: none !important; }
+  [data-resizing="true"] { user-select: none; }
+  [data-resizing="true"] *, [data-resizing="true"] { transition: none !important; }
 }
 @media (min-width: 1001px) {
   #resize-controls-simulations { display: grid; }

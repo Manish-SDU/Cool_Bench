@@ -1,7 +1,7 @@
-.fan-layout { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr); gap: 20px; }
+.fan-layout { display: grid; grid-template-columns: minmax(300px, var(--readings-width, 1.5fr)) 12px minmax(300px, var(--fan-width, 1fr)); }
 .fan-readings h2, .fan-display h2 { font-size: 18px; margin-bottom: 8px; }
 .fan-display { text-align: center; }
-.fan-frame { width: min(230px, 100%); margin: 18px auto; }
+.fan-frame { width: clamp(180px, 60%, 360px); margin: 18px auto; }
 .fan-art { display: block; width: 100%; }
 .fan-rotor, .fan-reflection { transform-origin: 255.998px 255.998px; animation: fan-turn var(--fan-period, 1s) linear infinite; }
 .fan-reflection { animation-direction: reverse; animation-duration: calc(var(--fan-period, 1s) * 3); }
@@ -41,6 +41,7 @@
 @keyframes fan-turn { to { transform: rotate(-360deg); } }
 @media (max-width: 760px) {
   .fan-layout, .fan-results { grid-template-columns: minmax(0, 1fr); }
+  .fan-layout { gap: 20px; }
   .fan-display { grid-row: 1; }
   .fan-frame { width: min(160px, 100%); margin: 8px auto; }
   .fan-presets span { width: 100%; }

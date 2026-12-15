@@ -139,9 +139,11 @@ const fanWorkspace = mountFanWorkspace(element('condenser-fan-control'), downloa
 const simulationPanel = element<HTMLElement>('simulation-panel');
 const workspace = element<HTMLElement>('workbench').querySelector<HTMLElement>('.workspace')!;
 const openSimulations = element<HTMLButtonElement>('open-simulations');
+const fanLayout = element('fan-layout');
 const resizePairs = [
-  { id: 'resize-workflow-controls', left: '.workflow-panel', right: '.controls-panel', leftVar: '--workflow-width', rightVar: '--controls-width', minLeft: 300, minRight: 300 },
-  { id: 'resize-controls-simulations', left: '.controls-panel', right: '.simulation-panel', leftVar: '--controls-width', rightVar: '--simulation-width', minLeft: 300, minRight: 240 },
+  { id: 'resize-workflow-controls', layout: workspace, left: '.workflow-panel', right: '.controls-panel', leftVar: '--workflow-width', rightVar: '--controls-width', minLeft: 300, minRight: 300 },
+  { id: 'resize-controls-simulations', layout: workspace, left: '.controls-panel', right: '.simulation-panel', leftVar: '--controls-width', rightVar: '--simulation-width', minLeft: 300, minRight: 240 },
+  { id: 'resize-fan', layout: fanLayout, left: '.panel:not([hidden])', right: '.fan-display', leftVar: '--readings-width', rightVar: '--fan-width', minLeft: 300, minRight: 300 },
 ];
 function resizeMode(): 'wide' | 'compact' | 'stacked' {
   if (window.matchMedia('(min-width: 1001px)').matches) return 'wide';
@@ -161,36 +163,48 @@ window.addEventListener('resize', () => {
 });
 function resizePanels(pairIndex: number, delta: number): void {
   const pair = resizePairs[pairIndex]!;
-  const left = workspace.querySelector<HTMLElement>(pair.left)!;
-  const right = workspace.querySelector<HTMLElement>(pair.right)!;
+  const left = pair.layout.querySelector<HTMLElement>(pair.left)!;
+  const right = pair.layout.querySelector<HTMLElement>(pair.right)!;
   const total = left.getBoundingClientRect().width + right.getBoundingClientRect().width;
   const min = pair.minLeft;
   const max = Math.max(min, total - pair.minRight);
   const nextLeft = Math.min(max, Math.max(min, left.getBoundingClientRect().width + delta));
   const nextRight = total - nextLeft;
-  workspace.style.setProperty(pair.leftVar, `${nextLeft}px`);
-  workspace.style.setProperty(pair.rightVar, `${nextRight}px`);
+  const unit = pair.layout === fanLayout ? 'fr' : 'px';
+  pair.layout.style.setProperty(pair.leftVar, `${nextLeft}${unit}`);
+  pair.layout.style.setProperty(pair.rightVar, `${nextRight}${unit}`);
   updateResizeValues(pairIndex);
 }
 function updateResizeValues(pairIndex: number): void {
   const pair = resizePairs[pairIndex]!;
-  const left = workspace.querySelector<HTMLElement>(pair.left)!;
-  const right = workspace.querySelector<HTMLElement>(pair.right)!;
+  const left = pair.layout.querySelector<HTMLElement>(pair.left)!;
+  const right = pair.layout.querySelector<HTMLElement>(pair.right)!;
   const handle = element<HTMLElement>(pair.id);
   const leftWidth = left.getBoundingClientRect().width;
   const total = leftWidth + right.getBoundingClientRect().width;
+  if (!total) return;
   handle.setAttribute('aria-valuemin', String(pair.minLeft));
   handle.setAttribute('aria-valuemax', String(Math.round(total - pair.minRight)));
   handle.setAttribute('aria-valuenow', String(Math.round(leftWidth)));
 }
 resizePairs.forEach((pair, pairIndex) => {
   const handle = element<HTMLElement>(pair.id);
+  if (pair.layout === fanLayout) {
+    new ResizeObserver(() => {
+      if (resizeMode() !== 'stacked') updateResizeValues(pairIndex);
+    }).observe(fanLayout);
+    handle.ondblclick = () => {
+      fanLayout.style.removeProperty(pair.leftVar);
+      fanLayout.style.removeProperty(pair.rightVar);
+      updateResizeValues(pairIndex);
+    };
+  }
   let lastX = 0;
   handle.onpointerdown = event => {
     if (event.button !== 0) return;
     event.preventDefault();
     lastX = event.clientX;
-    workspace.dataset.resizing = 'true';
+    pair.layout.dataset.resizing = 'true';
     handle.setPointerCapture(event.pointerId);
   };
   handle.onpointermove = event => {
@@ -198,7 +212,8 @@ resizePairs.forEach((pair, pairIndex) => {
     resizePanels(pairIndex, event.clientX - lastX);
     lastX = event.clientX;
   };
-  const finishResize = () => { delete workspace.dataset.resizing; };
+  const finishResize = () => { delete pair.layout.dataset.resizing; };
+  handle.onlostpointercapture = finishResize;
   handle.onpointerup = finishResize;
   handle.onpointercancel = finishResize;
   handle.onkeydown = event => {
@@ -208,11 +223,7 @@ resizePairs.forEach((pair, pairIndex) => {
       resizePanels(pairIndex, event.key === 'ArrowRight' ? step : -step);
     } else if (event.key === 'Home' || event.key === 'End') {
       event.preventDefault();
-      const left = workspace.querySelector<HTMLElement>(pair.left)!;
-      const right = workspace.querySelector<HTMLElement>(pair.right)!;
-      const current = left.getBoundingClientRect().width;
-      const max = current + right.getBoundingClientRect().width - pair.minRight;
-      resizePanels(pairIndex, (event.key === 'Home' ? pair.minLeft : max) - current);
+      resizePanels(pairIndex, event.key === 'Home' ? -Infinity : Infinity);
     }
   };
 });

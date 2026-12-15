@@ -20,6 +20,9 @@ slider, or type an exact value. The controls are independent: only the
 speed command drives the animation. Choose **25, 30 or 35 °C** to load a
 complete example. **Reset preview** restores the 30 °C example.
 Live mode is read-only and never substitutes examples for missing readings.
+
+Drag the red divider to resize the panels, or focus it and use the arrow
+keys. Double-click to restore the default split. Narrow screens stack the panels.
 Compare the [eight readings](../adapter/README_MARKS.md) with Alsmart, including
 the three flags and changing heartbeat. The animation follows FanCmd, not
 pressure or measured RPM. Stale or missing data stops the preview.

@@ -55,7 +55,7 @@ export function mountFanWorkspace(root: HTMLElement, download: Download) {
     <div class="section-heading"><div><h1 id="fan-title">Condenser Fan Control</h1><p>R513A · Fan monitoring and validation</p></div><span id="fan-source" class="pill"></span></div>
     <p id="fan-status" role="status"></p>
     <p id="fan-v1-running" role="status" hidden>A controller test is running in the background. <a href="#workbench">Return to its instructions.</a></p>
-    <div class="fan-layout">
+    <div class="fan-layout" id="fan-layout">
       <div class="panel fan-output-panel">
         <div class="panel-heading"><h2>Preview controls</h2><button id="fan-reset" class="text-button" type="button">Reset preview</button></div>
         <div class="fan-presets" role="group" aria-label="Load a reference example at 10 bar absolute">
@@ -68,6 +68,7 @@ export function mountFanWorkspace(root: HTMLElement, download: Download) {
       <div class="panel fan-readings"><h2>Controller values</h2><dl>
         ${fields.map(field => `<div><dt>${field.label}</dt><dd id="fan-reading-${field.key}"></dd></div>`).join('')}
       </dl><p id="fan-flags"></p><p id="fan-base" class="fine-print"></p></div>
+      <div id="resize-fan" class="workbench-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize readings and virtual fan" aria-valuenow="60" title="Drag or use arrow keys to resize. Double-click to reset."></div>
       <div class="panel fan-display">
         <div class="panel-heading"><h2>Virtual fan</h2><span id="fan-motion" class="pill"></span></div>
         <div id="fan-frame" class="fan-frame" role="img" aria-label="Virtual condenser fan">${fanArtwork}</div>

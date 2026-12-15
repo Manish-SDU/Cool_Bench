@@ -13,12 +13,23 @@
 .fan-display .fine-print { margin-top: 8px; }
 .fan-checks { margin-top: 20px; }
 .fan-checks p { margin-top: 10px; }
-.fan-output-panel { margin-top: 20px; }
-.fan-output-panel summary { cursor: pointer; font-weight: 600; }
-.fan-output-panel > p { margin-top: 12px; }
-.fan-output-panel > button { margin-top: 20px; }
-.fan-output-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin-top: 20px; }
-.fan-output-grid label, .fan-output-grid > div { display: grid; align-content: start; gap: 8px; font-size: 13px; }
+.fan-output-panel .panel-heading { margin-bottom: 8px; }
+.fan-presets { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; background: var(--bg); padding: 10px 12px; border-radius: 12px; font-size: 12px; }
+.fan-presets span { margin-right: auto; color: var(--muted); }
+.fan-presets button { background: white; border: 1px solid var(--line); font-weight: 600; border-radius: 8px; padding: 9px 12px; }
+.fan-presets button:hover { background: #fff0f1; color: #a62c32; }
+.fan-control { margin-top: 16px; font-size: 13px; text-align: left; font-weight: 500; }
+.fan-control input[type="range"] { margin: 0; display: block; }
+.fan-control input[type="range"]:disabled { opacity: .3; cursor: not-allowed; }
+.fan-exact { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fan-exact input { width: 104px; padding: 9px; border: 1px solid #d7d9df; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--ink); }
+.fan-exact input[aria-invalid] { background: #fff0f1; border-color: #a62c32; }
+.fan-output-panel .fine-print { margin-top: 16px; }
+.fan-results { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.fan-results p { white-space: pre-line; font-size: 13px; line-height: 1.7; padding: 14px; border-radius: 12px; background: var(--bg); color: #545963; overflow-wrap: anywhere; }
+.fan-results p::first-line { font-weight: 650; }
+.fan-results [data-tone="good"] { background: #edf7f0; color: #226044; }
+.fan-results [data-tone="warning"] { background: #fff0e7; color: #913b17; }
 .fan-readings dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin: 24px 0; }
 .fan-readings dl > div { min-width: 0; }
 .fan-readings dt { color: var(--muted); font-size: 11px; }
@@ -27,10 +38,15 @@
 .fan-checks, #fan-status, #fan-flags { font-size: 14px; }
 .fan-checks select, .fan-checks button, #fan-base { margin-top: 12px; }
 #fan-status { color: var(--muted); margin-bottom: 16px; }
-.fan-output-grid input { min-width: 0; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
 @keyframes fan-turn { to { transform: rotate(-360deg); } }
 @media (max-width: 760px) {
-  .fan-layout, .fan-output-grid { grid-template-columns: minmax(0, 1fr); }
+  .fan-layout, .fan-results { grid-template-columns: minmax(0, 1fr); }
+  .fan-display { grid-row: 1; }
+  .fan-frame { width: min(160px, 100%); margin: 8px auto; }
+  .fan-presets span { width: 100%; }
+  .fan-presets button { flex: 1; padding-inline: 4px; min-height: 44px; }
+  .fan-exact input { font-size: 16px; }
+  #condenser-fan-control .section-heading { flex-wrap: wrap; }
   .fan-readings dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {

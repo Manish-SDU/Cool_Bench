@@ -15,8 +15,11 @@ does not regulate the fan or replace Alsmart's reported values.
 Start the four-input Alsmart project. Choose **4** in `COOL-BENCH.cmd`,
 enter its IP (Enter for the local simulator), then open **Fan**. This page
 shares the Controller Tests data source. The manual preview opens at 10 bar(a),
-30 C and 50% fan command. **Reset preview** restores this example. Live mode
-never substitutes example values for missing readings.
+30 C and 50% fan command. Drag the pressure, liquid temperature or speed
+slider, or type an exact value. The controls are independent: only the
+speed command drives the animation. Choose **25, 30 or 35 °C** to load a
+complete example. **Reset preview** restores the 30 °C example.
+Live mode is read-only and never substitutes examples for missing readings.
 Compare the [eight readings](../adapter/README_MARKS.md) with Alsmart, including
 the three flags and changing heartbeat. The animation follows FanCmd, not
 pressure or measured RPM. Stale or missing data stops the preview.

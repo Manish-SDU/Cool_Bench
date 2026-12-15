@@ -1,16 +1,42 @@
 import './style.css';
 import { fanArtwork } from './artwork';
 import type { Mode, Sample } from '../contract';
+import { sliderFill } from '../guidance';
 import { DEFAULT_FAN_TELEMETRY, EMPTY_FAN_TELEMETRY, fanMotion, fanPreviewChecks, fanReadings, fanSnapshot, freshFan, type FanCheck, type FanSample, type FanTelemetry } from './model';
 import { ready, reviewTrace, trials, type Trial } from './trace';
 
-const fields: { key: keyof FanTelemetry; label: string; unit: string }[] = [
-  { key: 'condensing_pressure_bar', label: 'Condensing pressure (P3 / AI3)', unit: 'bar(a)' },
-  { key: 'condensing_temperature_c', label: 'Condensing temperature', unit: 'C' },
-  { key: 'liquid_temperature_c', label: 'Liquid temperature (P4 / AI4)', unit: 'C' },
+interface Field {
+  key: keyof FanTelemetry;
+  label: string;
+  unit: string;
+  range?: { min: number; max: number; step: number };
+}
+
+const speed: Field = { key: 'fan_command_pct', label: 'Fan speed', unit: '%', range: { min: 0, max: 100, step: 1 } };
+const measurements: Field[] = [
+  { key: 'condensing_pressure_bar', label: 'Condensing pressure · P3', unit: 'bar(a)', range: { min: 7, max: 13, step: 0.01 } },
+  { key: 'liquid_temperature_c', label: 'Liquid temperature · P4', unit: '°C', range: { min: 20, max: 45, step: 0.1 } },
+  { key: 'condensing_temperature_c', label: 'Condensing temperature', unit: '°C' },
   { key: 'subcooling_k', label: 'Subcooling', unit: 'K' },
-  { key: 'fan_command_pct', label: 'Fan speed command', unit: '%' },
 ];
+const fields = [...measurements, speed];
+const examples = [
+  { ...DEFAULT_FAN_TELEMETRY, liquid_temperature_c: 25, subcooling_k: 12.4483 },
+  DEFAULT_FAN_TELEMETRY,
+  { ...DEFAULT_FAN_TELEMETRY, liquid_temperature_c: 35, subcooling_k: 2.4483 },
+];
+
+function previewControl({ key, label, unit, range }: Field): string {
+  const id = `fan-${key}`;
+  return `<div class="fan-control">
+    <div class="slider-label"><label for="${id}">${label}</label>
+      <span class="fan-exact"><input id="${id}" type="number" step="any" ${key === speed.key ? 'min="0" max="100"' : ''}
+        value="${DEFAULT_FAN_TELEMETRY[key]}" placeholder="—" aria-label="${label} in ${unit}" aria-describedby="fan-error">${unit}</span>
+    </div>
+    ${range ? `<input type="range" id="${id}-slider" min="${range.min}" max="${range.max}" step="${range.step}" aria-label="Adjust ${label}">
+      <div class="range-ends"><span>${range.min} ${unit}</span><span>${range.max} ${unit}</span></div>` : ''}
+  </div>`;
+}
 
 type Download = (name: string, body: string, type: string) => void;
 
@@ -30,6 +56,15 @@ export function mountFanWorkspace(root: HTMLElement, download: Download) {
     <p id="fan-status" role="status"></p>
     <p id="fan-v1-running" role="status" hidden>A controller test is running in the background. <a href="#workbench">Return to its instructions.</a></p>
     <div class="fan-layout">
+      <div class="panel fan-output-panel">
+        <div class="panel-heading"><h2>Preview controls</h2><button id="fan-reset" class="text-button" type="button">Reset preview</button></div>
+        <div class="fan-presets" role="group" aria-label="Load a reference example at 10 bar absolute">
+          <span>Examples at 10 bar(a)</span>
+          ${examples.map(({ liquid_temperature_c: t }) => `<button type="button" data-liquid="${t}">${t} °C</button>`).join('')}
+        </div>
+        ${measurements.map(previewControl).join('')}
+        <p class="fine-print">Drag or type a value. Each reading is independent. Clear a field to simulate missing data.</p>
+      </div>
       <div class="panel fan-readings"><h2>Controller values</h2><dl>
         ${fields.map(field => `<div><dt>${field.label}</dt><dd id="fan-reading-${field.key}"></dd></div>`).join('')}
       </dl><p id="fan-flags"></p><p id="fan-base" class="fine-print"></p></div>
@@ -37,12 +72,14 @@ export function mountFanWorkspace(root: HTMLElement, download: Download) {
         <div class="panel-heading"><h2>Virtual fan</h2><span id="fan-motion" class="pill"></span></div>
         <div id="fan-frame" class="fan-frame" role="img" aria-label="Virtual condenser fan">${fanArtwork}</div>
         <div class="fan-command-readout"><strong id="fan-command-reading"></strong><span>fan command</span></div>
+        ${previewControl(speed)}
         <button id="fan-pause" class="text-button" type="button" aria-pressed="false">Pause animation</button>
       </div>
     </div>
+    <p id="fan-error" class="value-error" role="alert" hidden></p>
     <div class="panel fan-checks" aria-labelledby="fan-checks-title"><h2 id="fan-checks-title">Proposed limits · T11–T12</h2>
-      <p id="fan-reference"></p>
-      <p id="fan-range-status"></p><p id="fan-command-check"></p><p id="fan-subcooling-check"></p>
+      <div class="fan-results"><p id="fan-reference"></p><p id="fan-command-check"></p><p id="fan-subcooling-check"></p></div>
+      <p id="fan-range-status"></p>
       <p class="fine-print">P3: 7–13 bar(a). P4: 20–45 C. Normal fan: 0–100% from 8 to 12 bar(a), ±1 point. Shutdown: exactly 0%. Subcooling: ±0.2 K.</p>
     </div>
     <div id="fan-trials" class="panel fan-checks" hidden>
@@ -53,13 +90,6 @@ export function mountFanWorkspace(root: HTMLElement, download: Download) {
       <p id="fan-review" role="status"></p>
       <p class="fine-print">Use an approved bench procedure or simulator. Start from valid NORMAL. Finish after recovery. Download before starting another recording or leaving the app.</p>
     </div>
-    <details class="panel fan-output-panel" open><summary>Preview controls (mock only)</summary>
-      <p class="fine-print">Each value is independent. Blank means unavailable. These inputs do not set physical controls.</p>
-      <div class="fan-output-grid">${fields.map(field => `
-        <label for="fan-${field.key}">${field.label} (${field.unit})<input id="fan-${field.key}" type="number" step="any" ${field.key === 'fan_command_pct' ? 'min="0" max="100"' : ''} value="${telemetry[field.key] ?? ''}" placeholder="Unavailable" aria-describedby="fan-error"></label>`).join('')}</div>
-      <button id="fan-reset" class="secondary-button" type="button">Reset preview</button>
-    </details>
-    <p id="fan-error" class="value-error" role="alert" hidden></p>
     <div class="fan-export"><button id="fan-export" class="secondary-button" type="button">Download JSON</button><span class="fine-print">Diagnostic only. Not physical acceptance or a notebook entry.</span></div>`;
 
   function node<T extends HTMLElement = HTMLElement>(selector: string): T {
@@ -72,6 +102,8 @@ export function mountFanWorkspace(root: HTMLElement, download: Download) {
     const fan = current?.FAN;
     const readings = live ? fan ?? EMPTY_FAN_TELEMETRY : fanReadings(telemetry);
     node('.fan-output-panel').hidden = live;
+    node('.fan-display .fan-control').hidden = live;
+    node('.fan-readings').hidden = !live;
     node('#fan-trials').hidden = !live;
     node('#fan-source').textContent = !live ? 'MOCK PREVIEW' : !current ? 'UNAVAILABLE'
       : current.SIMULATION_MODE === true ? 'ALSMART SIMULATOR' : 'LIVE · READ ONLY';
@@ -87,23 +119,38 @@ export function mountFanWorkspace(root: HTMLElement, download: Download) {
     node('#fan-command-reading').textContent = readings.fan_command_pct === null ? 'Unavailable' : `${readings.fan_command_pct}%`;
     for (const field of fields) {
       const value = readings[field.key];
+      if (!live && field.range) {
+        const slider = node<HTMLInputElement>(`#fan-${field.key}-slider`);
+        const { min, max } = field.range;
+        slider.disabled = value === null || value < min || value > max || errors.has(`fan-${field.key}`);
+        if (value !== null && !slider.disabled) {
+          slider.value = String(value);
+          slider.style.setProperty('--fill', sliderFill(value, min, max));
+          slider.setAttribute('aria-valuetext', `${slider.value} ${field.unit}`);
+        } else {
+          slider.setAttribute('aria-valuetext', 'Enter a value within the slider range');
+        }
+      }
       node(`#fan-reading-${field.key}`).textContent = value === null ? fan ? 'Invalid' : 'Unavailable' : `${value.toFixed(field.key === 'fan_command_pct' ? 2 : 4)} ${field.unit}`;
     }
     const checks = fanPreviewChecks(readings, current?.STATE, fan?.expansion_sensor_valid);
-    const describeCheck = (label: string, check: FanCheck | null, unit: string, toleranceUnit = unit): string => {
-      if (!live && errors.size) return `${label}: correct invalid input.`;
-      if (!check) return `${label}: waiting for the required values.`;
-      return `${label}: ${check.within_tolerance ? 'within' : 'outside'} tolerance (reported ${check.reported.toFixed(2)} ${unit}, reference ${check.expected.toFixed(2)} ${unit}, tolerance ±${check.tolerance} ${toleranceUnit}).`;
+    const showCheck = (id: string, label: string, check: FanCheck | null, unit: string, missing: string) => {
+      const card = node(id);
+      const invalid = !live && errors.size > 0;
+      const mismatch = id === '#fan-command-check' && fan && fan.fan_active !== (fan.fan_command_pct > 0);
+      const status = invalid ? 'Check input' : mismatch ? 'Flag mismatch' : !check ? 'Waiting' : check.within_tolerance ? 'Within limits' : 'Outside limits';
+      const detail = invalid ? 'Correct the highlighted value.' : mismatch ? 'Fan active flag disagrees with command.' : !check ? missing
+        : `Expected ${Number(check.expected.toFixed(4))} ${unit} ${check.tolerance ? `±${check.tolerance} ${unit === '%' ? 'point' : unit}` : 'exactly'}`;
+      card.dataset.tone = invalid || mismatch || (check && !check.within_tolerance) ? 'warning' : check ? 'good' : 'waiting';
+      card.textContent = `${label}\n${status}\n${detail}`;
     };
     const range = (label: string, value: number | null, min: number, max: number): string =>
       `${label}: ${value === null ? 'unavailable' : value >= min && value <= max ? 'within range' : 'outside range'}`;
     node('#fan-range-status').textContent = !live && errors.size ? 'Correct invalid input.'
       : `${range('Pressure', readings.condensing_pressure_bar, 7, 13)}; ${range('liquid temperature', readings.liquid_temperature_c, 20, 45)}.`;
-    node('#fan-command-check').textContent = describeCheck('T12 · Fan command', checks.fan_command, '%', 'percentage point')
-      + (fan && fan.fan_active !== (fan.fan_command_pct > 0) ? ' Fan active flag disagrees with command.' : '');
-    node('#fan-subcooling-check').textContent = describeCheck('Temperature difference', checks.subcooling, 'K');
-    node('#fan-reference').textContent = checks.reference ? describeCheck('T11 · Controller reference', checks.reference, 'K')
-      : 'T11 · Reference points: 10 bar(a) with P4 at 25, 30 or 35 C. Valid subcooling required.';
+    showCheck('#fan-reference', 'T11 · Subcooling', checks.reference, 'K', 'Use 10 bar(a) and 25, 30 or 35 °C with valid subcooling.');
+    showCheck('#fan-command-check', 'T12 · Fan command', checks.fan_command, '%', 'Check pressure and fan command.');
+    showCheck('#fan-subcooling-check', 'Temperature difference', checks.subcooling, 'K', 'Check temperatures and subcooling.');
     node('#fan-pause').textContent = paused ? 'Resume animation' : 'Pause animation';
     node('#fan-pause').setAttribute('aria-pressed', String(paused));
     node('#fan-error').hidden = live || errors.size === 0;
@@ -119,6 +166,13 @@ export function mountFanWorkspace(root: HTMLElement, download: Download) {
 
   for (const field of fields) {
     const input = node<HTMLInputElement>(`#fan-${field.key}`);
+    if (field.range) {
+      const slider = node<HTMLInputElement>(`#fan-${field.key}-slider`);
+      slider.oninput = () => {
+        input.value = slider.value;
+        input.dispatchEvent(new Event('input'));
+      };
+    }
     input.oninput = () => {
       const value = input.value.trim() ? input.valueAsNumber : null;
       try {
@@ -136,8 +190,8 @@ export function mountFanWorkspace(root: HTMLElement, download: Download) {
     };
   }
   node('#fan-pause').onclick = () => { paused = !paused; render(); };
-  node('#fan-reset').onclick = () => {
-    Object.assign(telemetry, DEFAULT_FAN_TELEMETRY);
+  function loadExample(example: Readonly<FanTelemetry>): void {
+    Object.assign(telemetry, example);
     paused = false;
     errors.clear();
     for (const field of fields) {
@@ -146,7 +200,11 @@ export function mountFanWorkspace(root: HTMLElement, download: Download) {
       input.removeAttribute('aria-invalid');
     }
     render();
-  };
+  }
+  node('#fan-reset').onclick = () => loadExample(DEFAULT_FAN_TELEMETRY);
+  for (const example of examples) {
+    node(`[data-liquid="${example.liquid_temperature_c}"]`).onclick = () => loadExample(example);
+  }
   const selector = node<HTMLSelectElement>('#fan-trial');
   const selectedTrial = () => selector.value as Trial;
   selector.onchange = () => { node('#fan-guide').textContent = trials[selectedTrial()]; };

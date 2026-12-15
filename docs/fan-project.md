@@ -14,7 +14,9 @@ does not regulate the fan or replace Alsmart's reported values.
 
 Start the four-input Alsmart project. Choose **4** in `COOL-BENCH.cmd`,
 enter its IP (Enter for the local simulator), then open **Fan**. This page
-shares the Controller Tests data source. The hosted demo is manual only.
+shares the Controller Tests data source. The manual preview opens at 10 bar(a),
+30 C and 50% fan command. **Reset preview** restores this example. Live mode
+never substitutes example values for missing readings.
 Compare the [eight readings](../adapter/README_MARKS.md) with Alsmart, including
 the three flags and changing heartbeat. The animation follows FanCmd, not
 pressure or measured RPM. Stale or missing data stops the preview.

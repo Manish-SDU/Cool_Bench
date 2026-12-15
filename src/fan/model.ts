@@ -8,12 +8,20 @@ export interface FanTelemetry {
   fan_command_pct: number | null;
 }
 
-export const DEFAULT_FAN_TELEMETRY: Readonly<FanTelemetry> = Object.freeze({
+export const EMPTY_FAN_TELEMETRY: Readonly<FanTelemetry> = Object.freeze({
   condensing_pressure_bar: null,
   condensing_temperature_c: null,
   liquid_temperature_c: null,
   subcooling_k: null,
-  fan_command_pct: 35,
+  fan_command_pct: null,
+});
+
+export const DEFAULT_FAN_TELEMETRY: Readonly<FanTelemetry> = Object.freeze({
+  condensing_pressure_bar: 10,
+  condensing_temperature_c: 37.4483,
+  liquid_temperature_c: 30,
+  subcooling_k: 7.4483,
+  fan_command_pct: 50,
 });
 
 export type FanSample = Sample & Required<Pick<Sample, 'FAN'>>;
@@ -68,7 +76,7 @@ export function fanMotion(command: number | null): { state: 'running' | 'stopped
 }
 
 export function fanReadings(telemetry: FanTelemetry): FanTelemetry {
-  for (const name of Object.keys(DEFAULT_FAN_TELEMETRY) as (keyof FanTelemetry)[]) {
+  for (const name of Object.keys(EMPTY_FAN_TELEMETRY) as (keyof FanTelemetry)[]) {
     const value = telemetry[name];
     if (value !== null && !Number.isFinite(value)) throw new Error(`${name} must be a finite number or unavailable.`);
   }

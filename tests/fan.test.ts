@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_FAN_TELEMETRY, fanMotion, fanPreviewChecks, fanReadings, fanSnapshot, freshFan, type FanSample, type FanTelemetry } from '../src/fan/model';
+import { DEFAULT_FAN_TELEMETRY, EMPTY_FAN_TELEMETRY, fanMotion, fanPreviewChecks, fanReadings, fanSnapshot, freshFan, type FanSample, type FanTelemetry } from '../src/fan/model';
 import { parseSample } from '../src/contract';
 import { Simulator } from '../src/simulator';
 import { reviewTrace } from '../src/fan/trace';
@@ -18,7 +18,7 @@ describe('Alsmart-owned condenser fan values', () => {
   });
 
   it('does not fabricate missing values, fan control or a pressure-temperature relationship', () => {
-    expect(fanReadings(DEFAULT_FAN_TELEMETRY)).toMatchObject({
+    expect(fanReadings(EMPTY_FAN_TELEMETRY)).toMatchObject({
       subcooling_k: null, condensing_temperature_c: null, condensing_pressure_bar: null,
     });
     expect(fanReadings({ ...reported, condensing_pressure_bar: 25, subcooling_k: null })).toMatchObject({
@@ -53,6 +53,12 @@ describe('Alsmart-owned condenser fan values', () => {
 });
 
 describe('fan preview reference comparisons', () => {
+  it('opens with a complete reference example but reports no checks for missing live data', () => {
+    expect(fanPreviewChecks(DEFAULT_FAN_TELEMETRY)).toMatchObject({
+      reference: { within_tolerance: true }, subcooling: { within_tolerance: true }, fan_command: { within_tolerance: true },
+    });
+    expect(fanPreviewChecks(EMPTY_FAN_TELEMETRY)).toEqual({ reference: null, subcooling: null, fan_command: null });
+  });
   it.each([[7, 0], [8, 0], [9, 25], [10, 50], [11, 75], [12, 100], [13, 100]])(
     'uses the specified fan reference at %s bar(a)', (pressure, expected) => {
       expect(fanPreviewChecks({ ...reported, condensing_pressure_bar: pressure, fan_command_pct: expected }).fan_command)

@@ -1,7 +1,7 @@
 import './style.css';
 import { fanArtwork } from './artwork';
 import type { Mode, Sample } from '../contract';
-import { DEFAULT_FAN_TELEMETRY, fanMotion, fanPreviewChecks, fanReadings, fanSnapshot, freshFan, type FanCheck, type FanSample, type FanTelemetry } from './model';
+import { DEFAULT_FAN_TELEMETRY, EMPTY_FAN_TELEMETRY, fanMotion, fanPreviewChecks, fanReadings, fanSnapshot, freshFan, type FanCheck, type FanSample, type FanTelemetry } from './model';
 import { ready, reviewTrace, trials, type Trial } from './trace';
 
 const fields: { key: keyof FanTelemetry; label: string; unit: string }[] = [
@@ -70,7 +70,7 @@ export function mountFanWorkspace(root: HTMLElement, download: Download) {
 
   function render(): void {
     const fan = current?.FAN;
-    const readings = live ? fan ?? { ...DEFAULT_FAN_TELEMETRY, fan_command_pct: null } : fanReadings(telemetry);
+    const readings = live ? fan ?? EMPTY_FAN_TELEMETRY : fanReadings(telemetry);
     node('.fan-output-panel').hidden = live;
     node('#fan-trials').hidden = !live;
     node('#fan-source').textContent = !live ? 'MOCK PREVIEW' : !current ? 'UNAVAILABLE'

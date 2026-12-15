@@ -4,7 +4,20 @@ export type State = 'INIT' | 'NORMAL' | 'DEFROST' | 'FAULT';
 export type Quality = 'MOCK' | 'LIVE_VALID' | 'STALE' | 'DISCONNECTED';
 export type Verdict = 'PASS' | 'FAIL' | 'ERROR' | 'ABORTED';
 
+export interface Expansion {
+  condensing_pressure_bar: number | null;
+  liquid_temperature_c: number | null;
+  condensing_temperature_c: number | null;
+  subcooling_k: number | null;
+  fan_command_pct: number;
+  fan_active: boolean;
+  expansion_sensor_valid: boolean;
+  subcooling_valid: boolean;
+}
+
 export interface Sample {
+  FAN?: Expansion;
+  FAN_ERROR?: string;
   sample_received_at: string;
   transport_quality: Quality;
   T_SUCTION: number | null;
@@ -100,6 +113,21 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 function assertSample(value: unknown): asserts value is Sample {
   if (!isRecord(value)) throw new Error('Telemetry must be a normalized object.');
+  if (value.FAN_ERROR !== undefined && (typeof value.FAN_ERROR !== 'string' || value.FAN !== undefined)) {
+    throw new Error('Invalid expansion error.');
+  }
+  if (value.FAN !== undefined) {
+    const fan = value.FAN;
+    if (!isRecord(fan) || typeof fan.fan_active !== 'boolean' || typeof fan.expansion_sensor_valid !== 'boolean'
+      || typeof fan.subcooling_valid !== 'boolean' || typeof fan.fan_command_pct !== 'number'
+      || !Number.isInteger(fan.fan_command_pct) || fan.fan_command_pct < 0 || fan.fan_command_pct > 100) {
+      throw new Error('Invalid fan command or expansion flags.');
+    }
+    for (const key of ['condensing_pressure_bar', 'liquid_temperature_c', 'condensing_temperature_c', 'subcooling_k']) {
+      const valid = fan.expansion_sensor_valid && (key !== 'subcooling_k' || fan.subcooling_valid);
+      if (valid ? !Number.isFinite(fan[key]) : fan[key] !== null) throw new Error(`Invalid expansion measurement: ${key}.`);
+    }
+  }
   for (const key of ['T_SUCTION', 'P_EVAP', 'T_SAT', 'SH', 'VALVE_CMD', 'SMV_POS']) {
     if (value[key] !== null && (typeof value[key] !== 'number' || !Number.isFinite(value[key]))) {
       throw new Error(`Invalid or missing telemetry field: ${key}.`);

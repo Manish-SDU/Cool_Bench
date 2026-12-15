@@ -308,6 +308,56 @@ class RegisterReadTests(unittest.TestCase):
             values[address], values[address + 1] = struct.unpack(">HH", struct.pack(">f", value))
         return values
 
+    def test_expansion_read_and_invalid_subcooling(self):
+        for order in ("big", "little"):
+            values = self.live_values()
+            for address, value in ((7313, 10), (7315, 30), (7317, 37.4483), (7319, 7.4483)):
+                words = struct.unpack(">HH", struct.pack(">f", value))
+                values[address], values[address + 1] = words if order == "big" else words[::-1]
+            values.update({7321: 50, 7322: 1, 7323: 1, 7324: 1})
+            with patch("adapter.marks_adapter.read_blocks", return_value=values):
+                def read():
+                    sample = normalize(read_controller("localhost", 502, word_order=order), "LIVE_VALID")
+                    validate_sample(sample)
+                    return sample
+                fan = read()["FAN"]
+                self.assertEqual(fan["condensing_pressure_bar"], 10)
+                self.assertEqual(fan["liquid_temperature_c"], 30)
+                self.assertAlmostEqual(fan["condensing_temperature_c"], 37.4483, places=4)
+                self.assertAlmostEqual(fan["subcooling_k"], 7.4483, places=4)
+                self.assertEqual(fan["fan_command_pct"], 50)
+                self.assertTrue(fan["fan_active"])
+                values.update({7319: 0, 7320: 0})
+                self.assertEqual(read()["FAN"]["subcooling_k"], 0)
+                values[7324] = 0
+                invalid = read()
+                self.assertIsNone(invalid["FAN"]["subcooling_k"])
+                invalid["FAN"]["subcooling_k"] = 0
+                with self.assertRaisesRegex(ValueError, "subcooling_k"):
+                    validate_sample(invalid)
+                values[7323] = 0
+                self.assertIsNone(read()["FAN"]["liquid_temperature_c"])
+                for address, word in ((7321, 101), (7322, 2), (7323, 2), (7324, 2)):
+                    with patch.dict(values, {address: word}):
+                        self.assertIn(str(address), read()["FAN_ERROR"])
+
+    def test_old_firmware_rejects_only_expansion_block(self):
+        values = self.live_values()
+        client = self.client([])
+        def response(address, count, device_id):
+            reply = MagicMock()
+            reply.isError.return_value = address == 7312
+            reply.exception_code = 2
+            reply.registers = [values[address + 1 + i] for i in range(count)]
+            return reply
+        client.read_holding_registers.side_effect = response
+        with patch("adapter.marks_adapter.create_modbus_client", return_value=client):
+            sample = normalize(read_controller("localhost", 502), "LIVE_VALID")
+        client.read_holding_registers.assert_any_call(address=7312, count=12, device_id=255)
+        self.assertEqual(sample["T_SUCTION"], -4)
+        self.assertNotIn("FAN", sample)
+        self.assertIn("7313", sample["FAN_ERROR"])
+
     def test_live_reader_decodes_all_fields_and_distinct_requests(self):
         values = self.live_values(fault_state=3)
         with patch("adapter.marks_adapter.read_blocks", return_value=values) as read, \

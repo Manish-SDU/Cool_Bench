@@ -23,8 +23,8 @@ Start and checked throughout the run. Results are not physical acceptance.
 The controller connection is read-only.
 
 The online demo is mock only; its notebook stays in your browser.
-**Condenser Fan Control** is a separate preview page; live fan integration
-awaits JP's variables and Modbus mapping. [Fan details](docs/fan-project.md).
+For **Condenser Fan Control**, use option **4** with the four-input Alsmart
+project, then open **Fan**. [Readings and T11–T17 checks](docs/fan-project.md).
 
 ## Where things are
 

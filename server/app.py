@@ -24,6 +24,25 @@ def validate_sample(sample: Any) -> None:
     if not isinstance(sample, dict):
         raise ValueError("Telemetry must be an object.")
     timestamp(sample.get("sample_received_at"))
+    if "FAN_ERROR" in sample and (not isinstance(sample["FAN_ERROR"], str) or "FAN" in sample):
+        raise ValueError("Invalid expansion error.")
+    if "FAN" in sample:
+        fan = sample["FAN"]
+        if not isinstance(fan, dict):
+            raise ValueError("Invalid fan telemetry.")
+        for flag in ("fan_active", "expansion_sensor_valid", "subcooling_valid"):
+            if not isinstance(fan.get(flag), bool):
+                raise ValueError(f"Expected boolean {flag}.")
+        command = fan.get("fan_command_pct")
+        if type(command) is not int or not 0 <= command <= 100:
+            raise ValueError("Fan command must be an integer from 0 to 100.")
+        for field in ("condensing_pressure_bar", "liquid_temperature_c", "condensing_temperature_c", "subcooling_k"):
+            valid = fan["expansion_sensor_valid"] and (field != "subcooling_k" or fan["subcooling_valid"])
+            reading = fan.get(field)
+            if field not in fan or (valid and (type(reading) not in (float, int) or not math.isfinite(reading))) or (
+                not valid and reading is not None
+            ):
+                raise ValueError(f"Invalid expansion measurement: {field}.")
     for key in ("T_SUCTION", "P_EVAP", "T_SAT", "SH", "VALVE_CMD", "SMV_POS"):
         value = sample.get(key)
         if key not in sample or (value is not None and (

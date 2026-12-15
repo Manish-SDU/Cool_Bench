@@ -30,7 +30,6 @@ UNIT_ID = 255  # Modbus unit ID of the controller
 SERVICE = "http://127.0.0.1:8765/api/telemetry"
 PERIOD_S = 0.25
 DIAGNOSTIC_BLOCKS = ((5001, 7), (6050, 27))
-MAPPED_BLOCKS = ((5003, 7), (7286, 4), (7291, 18), (7310, 3))
 STALE_AFTER_S = 3.0
 LIVE_STALE_AFTER_S = 1.0
 STATE_CODES = {0: "INIT", 1: "NORMAL", 2: "DEFROST", 3: "FAULT"}  # provisional, baseline v0.2 section 3
@@ -64,7 +63,8 @@ EXPECTED_APP_VERSION = None   # e.g. "7.8.0.123"
 # whole-variable boundaries, or the controller answers "illegal data address".
 # NOTE: (5003, 7) worked with offset 0 earlier. With offset 1 it reads wire
 # 5002-5008; if that fails, give this block its own offset or check the map.
-BLOCKS = [(5003, 7), (7286, 4), (7291, 18), (7310, 3)]
+FAN_BLOCK = (7313, 12)
+MAPPED_BLOCKS = ((5003, 7), (7286, 4), (7291, 18), (7310, 3), FAN_BLOCK)
 
 PRESSURE_IS_GAUGE = False  # True: controller gives bar(g), convert to bar(a)
 ATMOSPHERIC_BAR = 1.013
@@ -101,6 +101,9 @@ def read_blocks(host: str, port: int, blocks: tuple[tuple[int, int], ...],
         for address, count in blocks:
             response = client.read_holding_registers(address=address + address_offset, count=count, device_id=unit_id)
             if response.isError():
+                # Older firmware rejects the expansion block with Illegal Data Address.
+                if blocks == MAPPED_BLOCKS and (address, count) == FAN_BLOCK and response.exception_code == 2:
+                    continue
                 raise OSError(f"Modbus read error at address {address + address_offset}: {response}")
             registers = response.registers
             if len(registers) != count or any(type(word) is not int or not 0 <= word <= 65535 for word in registers):
@@ -136,6 +139,29 @@ def decode_bool(values: dict[int, int], address: int) -> bool:
     if value not in (0, 1):
         raise ValueError(f"Invalid boolean value {value!r} at register {address}; expected 0 or 1.")
     return value == 1
+
+
+def decode_expansion(values: dict[int, int], word_order: str) -> dict:
+    if 7313 not in values:
+        return {"FAN_ERROR": "Expansion registers 7313-7324 unavailable. Check the loaded Alsmart project."}
+    try:
+        sensors = decode_bool(values, 7323)
+        valid = decode_bool(values, 7324)
+        command = values[7321]
+        if not 0 <= command <= 100:
+            raise ValueError(f"Fan command {command} at 7321 is outside 0-100%.")
+        return {"FAN": {
+            "condensing_pressure_bar": decode_float(values, 7313, word_order) if sensors else None,
+            "liquid_temperature_c": decode_float(values, 7315, word_order) if sensors else None,
+            "condensing_temperature_c": decode_float(values, 7317, word_order) if sensors else None,
+            "subcooling_k": decode_float(values, 7319, word_order) if sensors and valid else None,
+            "fan_command_pct": command,
+            "fan_active": decode_bool(values, 7322),
+            "expansion_sensor_valid": sensors,
+            "subcooling_valid": valid,
+        }}
+    except (ValueError, KeyError) as exc:
+        return {"FAN_ERROR": f"Invalid expansion registers: {exc}"}
 
 
 def diagnostic_blocks(host: str, port: int, unit_id: int, address_offset: int,
@@ -201,6 +227,7 @@ def mapped_diagnostic_blocks(host: str, port: int, unit_id: int, address_offset:
         "read_ms": round((finished - started) * 1000),
         "registers": values,
         "candidate_values": {
+            **decode_expansion(values, word_order),
             "APP_VERSION": f"{values[5003]}.{values[5004]}.{values[5005]}.{build}",
             "HEARTBEAT": heartbeat,
             "STATE": STATE_CODES[state],
@@ -259,6 +286,7 @@ def read_controller(host: str, port: int, unit_id: int = UNIT_ID,
     if PRESSURE_IS_GAUGE:
         pressure += ATMOSPHERIC_BAR
     result = {
+        **decode_expansion(values, word_order),
         "t_suction": decode_float(values, ADDR_T_SUCTION, word_order),
         "p_evap": pressure,
         "t_sat": decode_float(values, ADDR_T_SAT, word_order),
@@ -307,6 +335,7 @@ def normalize(raw: dict | None, quality: str) -> dict:
         raise ValueError(f"Unknown controller state code {raw.get('state')!r}; update STATE_CODES.")
     raw = raw or {}
     return {
+        **{key: raw[key] for key in ("FAN", "FAN_ERROR") if key in raw},
         "sample_received_at": datetime.now(timezone.utc).isoformat(),
         "transport_quality": quality,
         "T_SUCTION": raw.get("t_suction"),
@@ -430,7 +459,7 @@ def main() -> None:
                 f"FAULT_REQUEST={sample['FAULT_REQUEST']} RESET_REQUEST={sample['RESET_REQUEST']} "
                 f"HEARTBEAT={sample['HEARTBEAT']} "
                 f"ALARM_ACTIVE={sample['ALARM_ACTIVE']} SENSOR_VALID={sample['SENSOR_VALID']} "
-                f"APP_VERSION={sample['APP_VERSION']}",
+                f"APP_VERSION={sample['APP_VERSION']} FAN={sample.get('FAN', sample.get('FAN_ERROR', 'unavailable'))}",
                 flush=True,
             )
         try:

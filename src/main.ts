@@ -92,12 +92,12 @@ app.innerHTML = `
           <p id="control-note" class="control-note">Practice only: sliders change these pretend readings, not real equipment.</p>
           <fieldset id="mock-controls">
             <legend class="sr-only">Mock input controls</legend>
-            <div class="control-group" data-guide-target="temperature"><div class="slider-label"><label for="temperature">Suction temperature</label><span class="value-editor" title="Type an exact value"><input id="temperature-value" type="number" min="-15" max="10" step="0.1" value="-4.0" required aria-label="Suction temperature in degrees Celsius" aria-describedby="temperature-error"><span aria-hidden="true">C</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
-            <input id="temperature" type="range" min="-15" max="10" step="0.1" value="-4" aria-describedby="temperature-hint">
-            <div class="range-ends"><span>-15 C</span><span>10 C</span></div><p id="temperature-hint" class="action-hint" hidden></p><p id="temperature-error" class="value-error" role="status" hidden></p></div>
-            <div class="control-group" data-guide-target="pressure"><div class="slider-label"><label for="pressure">Evaporating pressure</label><span class="value-editor" title="Type an exact value"><input id="pressure-value" type="number" min="1.84" max="2.70" step="0.01" value="2.25" required aria-label="Evaporating pressure in bar absolute" aria-describedby="pressure-error"><span aria-hidden="true">bar(a)</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
-            <input id="pressure" type="range" min="1.84" max="2.70" step="0.01" value="2.25" aria-describedby="pressure-hint">
-            <div class="range-ends"><span>1.84 bar(a)</span><span>2.70 bar(a)</span></div><p id="pressure-hint" class="action-hint" hidden></p><p id="pressure-error" class="value-error" role="status" hidden></p></div>
+            <div class="control-group" data-guide-target="temperature"><div class="slider-label"><label for="temperature">Suction temperature</label><span class="value-editor" title="Type an exact value"><input id="temperature-value" type="number" min="-15" max="4" step="0.1" value="-4.0" required aria-label="Suction temperature in degrees Celsius" aria-describedby="temperature-error"><span aria-hidden="true">C</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
+            <input id="temperature" type="range" min="-15" max="4" step="0.1" value="-4" aria-describedby="temperature-hint">
+            <div class="range-ends"><span>-15 C</span><span>4 C</span></div><p id="temperature-hint" class="action-hint" hidden></p><p id="temperature-error" class="value-error" role="status" hidden></p></div>
+            <div class="control-group" data-guide-target="pressure"><div class="slider-label"><label for="pressure">Evaporating pressure</label><span class="value-editor" title="Type an exact value"><input id="pressure-value" type="number" min="1.84" max="2.69" step="0.01" value="2.25" required aria-label="Evaporating pressure in bar absolute" aria-describedby="pressure-error"><span aria-hidden="true">bar(a)</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m10 3 3 3-7 7-4 1 1-4ZM9 4l3 3"/></svg></span></div>
+            <input id="pressure" type="range" min="1.84" max="2.69" step="0.01" value="2.25" aria-describedby="pressure-hint">
+            <div class="range-ends"><span>1.84 bar(a)</span><span>2.69 bar(a)</span></div><p id="pressure-hint" class="action-hint" hidden></p><p id="pressure-error" class="value-error" role="status" hidden></p></div>
             <label id="defrost-control" class="switch-row" data-guide-target="defrost" hidden><span>Defrost request<small id="defrost-hint">Only for T03. Switch on once when prompted. Expect continuous telemetry, DEFROST with a 0% valve command, then NORMAL.</small></span><input id="defrost" type="checkbox" role="switch" aria-describedby="defrost-hint"></label>
             <label id="fault-test-control" class="switch-row" hidden><span>Sensor fault request<small>F01: switch on when prompted. After FAULT is observed, switch off without resetting.</small></span><input id="fault-test" type="checkbox" role="switch"></label>
             <button id="reset-inputs" data-guide-target="reset" class="secondary-button reset-button" type="button">Reset all practice controls</button>
@@ -135,7 +135,7 @@ app.innerHTML = `
 
 element('open-help').onclick = () => element<HTMLDialogElement>('help-dialog').showModal();
 element('close-help').onclick = () => element<HTMLDialogElement>('help-dialog').close();
-mountFanWorkspace(element('condenser-fan-control'), download);
+const fanWorkspace = mountFanWorkspace(element('condenser-fan-control'), download);
 const simulationPanel = element<HTMLElement>('simulation-panel');
 const workspace = element<HTMLElement>('workbench').querySelector<HTMLElement>('.workspace')!;
 const openSimulations = element<HTMLButtonElement>('open-simulations');
@@ -382,7 +382,7 @@ function renderWorkflow(): void {
   element<HTMLButtonElement>('cancel').disabled = !active || busy;
   element('cancel').hidden = !active;
   element<HTMLInputElement>('operator').disabled = active || busy;
-  element<HTMLSelectElement>('mode').disabled = hostedDemo || active || busy || saveFailed || awaitingFinalSave();
+  element<HTMLSelectElement>('mode').disabled = hostedDemo || active || busy || saveFailed || awaitingFinalSave() || fanWorkspace.recording();
   document.querySelectorAll<HTMLButtonElement>('[data-scenario]').forEach(button => {
     button.disabled = active || busy || saveFailed || awaitingFinalSave();
     button.setAttribute('aria-pressed', String(button.dataset.scenario === selected));
@@ -590,6 +590,7 @@ function renderGuide(): void {
 }
 
 function renderConfig(): void {
+  fanWorkspace.update(mode, sample, config.max_sample_age_ms);
   element('mode-label').textContent = hostedDemo ? 'Mock only' : mode === 'MOCK' ? 'Mock practice' : 'Controller test / read-only';
   element('mode-label').className = `pill ${mode === 'MOCK' ? 'mock' : ''}`;
   element('notice').textContent = mode === 'MOCK'
@@ -1016,7 +1017,7 @@ element('reset-inputs').onclick = () => {
   renderWorkflow();
 };
 window.addEventListener('beforeunload', event => {
-  if (running() || saveFailed || awaitingFinalSave() || notebookBusy) event.preventDefault();
+  if (running() || fanWorkspace.recording() || saveFailed || awaitingFinalSave() || notebookBusy) event.preventDefault();
 });
 
 async function poll(): Promise<void> {
@@ -1046,6 +1047,7 @@ async function poll(): Promise<void> {
         busy = false;
       }
       renderSample();
+      if (mode === 'LIVE') fanWorkspace.update(mode, sample, config.max_sample_age_ms);
       renderWorkflow();
     }
   } catch (error) {
@@ -1062,6 +1064,9 @@ renderConfig();
 renderWorkflow();
 void connect();
 void poll();
+setInterval(() => {
+  if (mode === 'LIVE' && waitingForLiveData()) fanWorkspace.update(mode, sample, config.max_sample_age_ms);
+}, 250);
 setInterval(() => {
   if (running()) {
     workflow?.tick(Date.now());

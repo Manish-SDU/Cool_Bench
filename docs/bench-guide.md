@@ -49,7 +49,7 @@ Follow the app prompts and the [full criteria](acceptance-criteria.md).
 | F01 | Apply fault, remove it and observe FAULT still latched. Physically reset, then press **I performed manual reset**. |
 
 - **Marks:** verify controller mapping/build and compare Alsmart, adapter and app.
-- **JP:** prepare/verify the physical bench and safe test procedure; implement fan variables and provide their Modbus mapping and remaining validation details.
+- **JP:** prepare/verify the physical bench, calibration and test procedure; confirm the [proposed fan limits](fan-project.md).
 - **Matus / test team:** run integrated tests, export JSON/CSV and review real results.
 - **Manish:** software maintenance; no individual permission is needed to use it.
 

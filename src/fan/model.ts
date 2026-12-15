@@ -1,3 +1,5 @@
+import type { Sample, State } from '../contract';
+
 export interface FanTelemetry {
   condensing_pressure_bar: number | null;
   condensing_temperature_c: number | null;
@@ -14,11 +16,13 @@ export const DEFAULT_FAN_TELEMETRY: Readonly<FanTelemetry> = Object.freeze({
   fan_command_pct: 35,
 });
 
-export const FAN_PENDING = [
-  'Modbus addresses, data types and scaling for the additional Alsmart variables.',
-  'Timing, settling conditions and alarm/reset behaviour for live validation.',
-  'Condensing-temperature reference and how it should be independently verified.',
-] as const;
+export type FanSample = Sample & Required<Pick<Sample, 'FAN'>>;
+
+export function freshFan(sample: Sample | null, now: number, maxAge: number): sample is FanSample {
+  if (!sample?.FAN || sample.transport_quality !== 'LIVE_VALID') return false;
+  const age = now - Date.parse(sample.sample_received_at);
+  return age >= -500 && age <= maxAge;
+}
 
 export interface FanCheck {
   expected: number;
@@ -27,24 +31,31 @@ export interface FanCheck {
   within_tolerance: boolean;
 }
 
-export function fanPreviewChecks(telemetry: FanTelemetry): {
+export function fanPreviewChecks(telemetry: FanTelemetry, state: State = 'NORMAL', valid = true): {
   fan_command: FanCheck | null;
   subcooling: FanCheck | null;
+  reference: FanCheck | null;
 } {
   const values = fanReadings(telemetry);
   const check = (expected: number, reported: number, tolerance: number): FanCheck => ({
-    expected, reported, tolerance, within_tolerance: Math.abs(reported - expected) <= tolerance + 1e-9,
+    // Allow float32 rounding at the subcooling boundary, never relax shutdown.
+    expected, reported, tolerance, within_tolerance: Math.abs(reported - expected) <= tolerance + (tolerance === 0.2 ? 0.000005 : 0),
   });
   const pressure = values.condensing_pressure_bar;
   const fan = values.fan_command_pct;
   const condensing = values.condensing_temperature_c;
   const liquid = values.liquid_temperature_c;
   const subcooling = values.subcooling_k;
+  const shutdown = !valid || state === 'DEFROST' || state === 'FAULT';
+  const reference = pressure === 10 && (liquid === 25 || liquid === 30 || liquid === 35);
   return {
-    fan_command: pressure === null || fan === null ? null
-      : check(Math.max(0, Math.min(100, (pressure - 8) * 25)), fan, 2),
-    subcooling: condensing === null || liquid === null || subcooling === null ? null
-      : check(condensing - liquid, subcooling, 1),
+    fan_command: fan === null ? null : shutdown ? check(0, fan, 0)
+      : state !== 'NORMAL' || pressure === null || pressure < 7 || pressure > 13 ? null
+      : check(Math.max(0, Math.min(100, (pressure - 8) * 25)), fan, 1),
+    subcooling: !valid || condensing === null || liquid === null || subcooling === null ? null
+      : check(condensing - liquid, subcooling, 0.2),
+    reference: reference && valid && state === 'NORMAL' && subcooling !== null
+      ? check(37.4483 - liquid, subcooling, 0.2) : null,
   };
 }
 
@@ -57,7 +68,8 @@ export function fanMotion(command: number | null): { state: 'running' | 'stopped
 }
 
 export function fanReadings(telemetry: FanTelemetry): FanTelemetry {
-  for (const [name, value] of Object.entries(telemetry)) {
+  for (const name of Object.keys(DEFAULT_FAN_TELEMETRY) as (keyof FanTelemetry)[]) {
+    const value = telemetry[name];
     if (value !== null && !Number.isFinite(value)) throw new Error(`${name} must be a finite number or unavailable.`);
   }
   fanMotion(telemetry.fan_command_pct);
@@ -76,6 +88,5 @@ export function fanSnapshot(telemetry: FanTelemetry, now: number) {
     pressure_basis: 'bar(a)',
     controller_values: fanReadings(telemetry),
     preview_checks: fanPreviewChecks(telemetry),
-    pending_from_jp: [...FAN_PENDING],
   };
 }

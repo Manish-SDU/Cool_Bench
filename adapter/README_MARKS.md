@@ -66,6 +66,18 @@ One 32-bit value uses two consecutive 16-bit registers.
 | SMV_ENABLED / SMV_CONFIG_ERROR | 7305 / 7306 | Booleans |
 | PHYSICAL_SENSOR_VALID / SIMULATION_MODE | 7307 / 7308 | Booleans |
 | DEFROST_REQUEST / FAULT_REQUEST / RESET_REQUEST | 7310 / 7311 / 7312 | Booleans |
+| CondPress / LiquidTemp | 7313–7314 / 7315–7316 | REAL bar(a) / C |
+| CondSatTemp / Subcooling | 7317–7318 / 7319–7320 | REAL C / K |
+| FanCmd | 7321 | UINT 0–100% |
+| FanActive / ExpSensorValid / SubcoolValid | 7322 / 7323 / 7324 | Booleans |
+
+The expansion matches the supplied MB_Default.mdf holding addresses. FC03
+reads 12 words starting at wire address 7312 (default offset -1). Use
+`python adapter\marks_adapter.py --host CONTROLLER_IP --mapped-blocks` to
+compare raw words and decoded `FAN` against Alsmart without publishing.
+An illegal-address response for this block or a decoding error reports
+`FAN_ERROR` without substituting mock readings or disabling the original map.
+Other transport failures still invalidate the sample. See [fan checks](../docs/fan-project.md).
 
 **Two Word descriptions need confirmation:**
 

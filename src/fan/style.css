@@ -24,7 +24,10 @@
 .fan-readings dt { color: var(--muted); font-size: 11px; }
 .fan-readings dd { margin: 6px 0 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
 .fan-export { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 20px 0; }
-.fan-pending { font-size: 13px; color: var(--muted); }
+.fan-checks, #fan-status, #fan-flags { font-size: 14px; }
+.fan-checks select, .fan-checks button, #fan-base { margin-top: 12px; }
+#fan-status { color: var(--muted); margin-bottom: 16px; }
+.fan-output-grid input { min-width: 0; width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
 @keyframes fan-turn { to { transform: rotate(-360deg); } }
 @media (max-width: 760px) {
   .fan-layout, .fan-output-grid { grid-template-columns: minmax(0, 1fr); }

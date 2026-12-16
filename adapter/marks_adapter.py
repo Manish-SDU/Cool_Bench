@@ -59,6 +59,14 @@ ADDR_SIM_MODE = 7308
 ADDR_DEFROST_REQUEST = 7310  # 16-bit bool
 ADDR_FAULT_REQUEST = 7311    # 16-bit bool
 ADDR_RESET_REQUEST = 7312    # 16-bit bool
+ADDR_P_COND = 7313          # float32 (2 registers: 7313-7314)
+ADDR_T_LIQUID = 7315        # float32 (2 registers: 7315-7316)
+ADDR_T_COND_SAT = 7317      # float32 (2 registers: 7317-7318)
+ADDR_SUBCOOLING = 7319      # float32 (2 registers: 7319-7320)
+ADDR_FAN_CMD = 7321         # UINT (16-bit)
+ADDR_FAN_ACTIVE = 7322      # 16-bit bool
+ADDR_EXP_SENSOR_OK = 7323   # 16-bit bool
+ADDR_SUBCOOLING_OK = 7324
 VALVE_SCALE = 1.0         # set to 0.1 etc. if the map says the valve is scaled
 EXPECTED_APP_VERSION = None   # e.g. "7.8.0.123"
 
@@ -67,7 +75,7 @@ EXPECTED_APP_VERSION = None   # e.g. "7.8.0.123"
 # whole-variable boundaries, or the controller answers "illegal data address".
 # NOTE: (5003, 7) worked with offset 0 earlier. With offset 1 it reads wire
 # 5002-5008; if that fails, give this block its own offset or check the map.
-BLOCKS = [(5003, 7), (7286, 4), (7291, 18), (7310, 3)]  
+BLOCKS = [(5003, 7), (7286, 4), (7291, 18), (7310, 15)]  
 
 PRESSURE_IS_GAUGE = False  # True: controller gives bar(g), convert to bar(a)
 ATMOSPHERIC_BAR = 1.013
@@ -158,8 +166,10 @@ def app_version(values: dict) -> str:
 
 def decode(values: dict) -> dict:
     p = to_f32(values, ADDR_P_EVAP)
+    p_cond = to_f32(values, ADDR_P_COND)
     if PRESSURE_IS_GAUGE:
         p += ATMOSPHERIC_BAR
+        p_cond += ATMOSPHERIC_BAR
     state = values[ADDR_STATE]
     return {
         "t_suction": to_f32(values, ADDR_T_SUCTION),
@@ -180,6 +190,14 @@ def decode(values: dict) -> dict:
         "smv_config_error": bool(values[ADDR_SMV_CFG_ERR]),
         "physical_sensor_valid": bool(values[ADDR_PHYS_SENSOR_OK]),
         "simulation_mode": bool(values[ADDR_SIM_MODE]),
+        "p_cond": p_cond,
+        "t_liquid": to_f32(values, ADDR_T_LIQUID),
+        "t_cond_sat": to_f32(values, ADDR_T_COND_SAT),
+        "subcooling": to_f32(values, ADDR_SUBCOOLING),
+        "fan_cmd": int(values[ADDR_FAN_CMD]),
+        "fan_active": bool(values[ADDR_FAN_ACTIVE]),
+        "expansion_sensor_valid": bool(values[ADDR_EXP_SENSOR_OK]),
+        "subcooling_valid": bool(values[ADDR_SUBCOOLING_OK]),
         "app_version": app_version(values),
     }
 
@@ -234,6 +252,14 @@ def normalize(raw: dict | None, quality: str) -> dict:
         "SMV_CONFIG_ERROR": bool(raw.get("smv_config_error", False)),
         "PHYSICAL_SENSOR_VALID": bool(raw.get("physical_sensor_valid", False)),
         "SIMULATION_MODE": bool(raw.get("simulation_mode", False)),
+        "CONDENSING_PRESSURE": raw.get("p_cond"),
+        "LIQUID_TEMPERATURE": raw.get("t_liquid"),
+        "CONDENSING_SATURATION_TEMPERATURE": raw.get("t_cond_sat"),
+        "SUBCOOLING": raw.get("subcooling"),
+        "FAN_COMMAND": raw.get("fan_cmd"),
+        "FAN_ACTIVE": bool(raw.get("fan_active", False)),
+        "EXPANSION_SENSOR_VALID": bool(raw.get("expansion_sensor_valid", False)),
+        "SUBCOOLING_VALID": bool(raw.get("subcooling_valid", False)),
         "APP_VERSION": raw.get("app_version") or "unknown",
     }
 

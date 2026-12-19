@@ -89,9 +89,9 @@ not uploaded. Keep the local service on the computer and do not expose port
 
 | Contributor | Contribution |
 | --- | --- |
-| **Manish** | Integrated the workbench, live workflows and condenser diagnostics; prepared the launcher, demo, documentation and releases. |
-| **Maraks (Marks)** | Developed the Modbus reader, register mapping, decoding and freshness checks; tested changing simulator readings. |
-| **Matúš** | Implemented validation and test-progress services in the interface, improved verdict handling and added regression tests. |
+| **[Manish](https://github.com/Manish-SDU)** | Integrated the workbench, live workflows and condenser diagnostics; prepared the launcher, demo, documentation and releases. |
+| **[Marks](https://github.com/Ktoto198)** | Developed the Modbus reader, register mapping, decoding and freshness checks; tested changing simulator readings. |
+| **[Matúš](https://github.com/Matthew170304)** | Implemented validation and test-progress services in the interface, improved verdict handling and added regression tests. |
 
 ## Development
 

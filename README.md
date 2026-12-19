@@ -6,6 +6,8 @@ separate condenser fan monitoring page.
 [Try the mock demo](https://manish-sdu.github.io/Cool_Bench/) ·
 [Download the Windows app](https://github.com/Manish-SDU/Cool_Bench/releases/latest)
 
+![Controller Tests page in mock practice mode](docs/screenshots/controller-tests.png)
+
 ## What it does
 
 - Guides **T01 normal superheat**, **T02 high superheat**, **T03 defrost** and
@@ -51,6 +53,8 @@ approval file is needed to run diagnostic tests. The reported controller version
 is captured at Start and checked throughout the run.
 
 ## Condenser Fan Control
+
+![Condenser Fan Control page with mock reference values](docs/screenshots/condenser-fan.png)
 
 In the Windows app, use option **4** with the four-input Alsmart project and
 open **Condenser Fan Control**. The fan illustration follows the reported fan

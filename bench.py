@@ -144,7 +144,7 @@ def main() -> int:
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         print(f"\nCOOL-BENCH could not complete {action}: {exc}\n"
               "For an occupied port, open the existing local app or stop its own terminal first. "
-              "Do not close unrelated processes. See docs\\bench-guide.md.", file=sys.stderr)
+              "Do not close unrelated processes.", file=sys.stderr)
         return 1
     return 0
 

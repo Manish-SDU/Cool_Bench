@@ -3,7 +3,7 @@
   "baseline_id": "JP V1.0 two-potentiometer criteria (13 Dec 2026)",
   "approval": null,
   "controller_app_version": "REPLACE_WITH_VERIFIED_CONTROLLER_APP_VERSION",
-  "reference_id": "Markel R513A_PT_table.pdf p1, bar(a), received 14 Dec 2026",
+  "reference_id": "R513A saturation table, bar(a)",
   "pressure_unit": "bar(a)",
   "reference_points": [
     [1.52, -20], [1.58, -19], [1.65, -18], [1.71, -17], [1.78, -16],

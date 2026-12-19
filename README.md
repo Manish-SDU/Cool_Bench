@@ -4,10 +4,7 @@ Guided, read-only testing for an Alsmart refrigeration controller, with a
 separate condenser fan monitoring page.
 
 [Try the mock demo](https://manish-sdu.github.io/Cool_Bench/) ·
-[Download the Windows app](https://github.com/Manish-SDU/Cool_Bench/releases/latest) ·
-[Bench guide](docs/bench-guide.md)
-
-![Controller Tests page in mock practice mode](docs/screenshots/controller-tests.png)
+[Download the Windows app](https://github.com/Manish-SDU/Cool_Bench/releases/latest)
 
 ## What it does
 
@@ -53,21 +50,15 @@ set the bench to the prompted baseline and allow the readings to settle. No
 approval file is needed to run diagnostic tests. The reported controller version
 is captured at Start and checked throughout the run.
 
-See the [bench guide](docs/bench-guide.md) for troubleshooting and the
-[test criteria](docs/acceptance-criteria.md) for procedures and limits.
-
 ## Condenser Fan Control
-
-![Condenser Fan Control page with mock reference values](docs/screenshots/condenser-fan.png)
 
 In the Windows app, use option **4** with the four-input Alsmart project and
 open **Condenser Fan Control**. The fan illustration follows the reported fan
 command, not a measured rotational speed. Missing or invalid live measurements
 remain unavailable; mock values are never substituted.
 
-The [fan guide](docs/fan-project.md) explains the readings, reference cases,
-proposed T11–T17 checks and JSON exports. Physical calibration, timing and
-acceptance limits still require bench verification.
+Physical calibration, timing and acceptance limits still require bench
+verification.
 
 ## Project structure
 
@@ -75,11 +66,9 @@ acceptance limits still require bench verification.
 | --- | --- |
 | [src](src) | Browser interface, test workflows and validation logic |
 | [server](server) | Local service and controller-run storage |
-| [adapter](adapter/README_MARKS.md) | Read-only Modbus connection and register map |
+| [adapter](adapter) | Read-only Modbus connection and register map |
 | [config](config/acceptance.example.json) | Optional custom criteria and controller version |
-| [docs](docs/bench-guide.md) | Bench instructions, test criteria and fan checks |
 | [tests](tests) | Frontend, adapter and service tests |
-| [R513A reference](R513A_PT_table.pdf) | Pressure-temperature table in bar(a) |
 
 Controller results are stored locally in `data\runs\results.sqlite3`; they are
 not uploaded. Keep the local service on the computer and do not expose port
